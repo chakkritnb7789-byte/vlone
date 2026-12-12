@@ -4,15 +4,48 @@
 <body>
 <main class="wrap">
   <h2 class="title" data-i18n="yourCart" style="margin-bottom:24px"></h2>
-  <div id="box"></div>
+  <a id="latest" class="text-action" hidden data-i18n="lastOrder"></a>
+  <div id="cartScroll"><div id="box"></div></div>
+  <form id="shippingForm" class="member-panel store-form wide-panel" hidden>
+    <div id="recipientFields"></div>
+    <p class="sub" data-i18n="orderOnly"></p>
+    <button class="btn red" id="pay" data-i18n="place"></button>
+    <p class="err" role="alert" id="msg"></p>
+  </form>
 </main>
 <script src="/i18n.js"></script>
 <script src="/app.js"></script>
+<script src="/shipping.js"></script>
 <script>
+let shownCart, shownTotal;
+const form = document.getElementById('shippingForm');
+if (!window.catalogOnly) {
+  pay.disabled = true;
+  setupCustomerForm(form);
+  currentUser.then(async user => {
+    const profile = user ? await requestJson('/api/account/profile') : {};
+    const recipient = document.getElementById('recipientFields');
+    recipient.inert = true;
+    recipient.innerHTML = customerFields('checkout');
+    await fillAddress(form, user, profile.shipping);
+    recipient.inert = false;
+    pay.disabled = false;
+  }).catch(() => { msg.textContent = t('failed'); });
+}
+try {
+  const last = sessionStorage.getItem('vlone_last_guest');
+  if (!window.catalogOnly && /^\/success\.html\?id=\d+#[a-f0-9]{64}$/.test(last)) {
+    latest.href = last;
+    latest.hidden = false;
+  }
+} catch {}
 function render() {
   const c = Cart.get();
+  shownCart = c;
+  form.hidden = Boolean(window.catalogOnly) || !c.length;
   if (!c.length) { box.innerHTML = `<p>${t('cartEmpty')} — <a href="/shop.html"><u>${t('shopNow')}</u></a></p>`; return; }
   const total = c.reduce((s, x) => s + x.price * x.qty, 0);
+  shownTotal = total;
   box.innerHTML = `<table><tr><th></th><th>${t('product')}</th><th>${t('size')}</th><th>${t('qty')}</th><th>${t('price')}</th><th></th></tr>
     ${c.map((x, i) => `<tr><td><img src="/img/${x.id}.svg" width="70"></td><td>${esc(x.name)}</td><td>${esc(x.size)}</td>
       <td><div class="qty"><button data-i="${i}" data-d="-1">−</button><span>${x.qty}</span><button data-i="${i}" data-d="1">+</button></div></td>
@@ -20,11 +53,7 @@ function render() {
     </table>
     <div class="sum">
       <div class="total">${t('total')} ${baht(total)}</div>
-      <div class="note">${t('testNote')}</div>
-      <button class="btn red" id="pay">${t('checkout')}</button>
-      <p class="err" id="msg"></p>
     </div>`;
-  pay.onclick = checkout;
 }
 box.onclick = (e) => {
   const i = e.target.dataset.i; if (i === undefined) return;
@@ -32,16 +61,59 @@ box.onclick = (e) => {
   if (d === 'x') c.splice(i, 1); else { c[i].qty = Math.max(1, Math.min(10, c[i].qty + +d)); }
   Cart.set(c); render();
 };
-async function checkout() {
-  pay.disabled = true; pay.textContent = t('redirecting');
-  try {
-    const r = await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lang: LANG, items: Cart.get().map(({ id, size, qty }) => ({ id, size, qty })) }) });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.error);
-    location.href = d.url;
-  } catch (e) { msg.textContent = e.message; pay.disabled = false; pay.textContent = t('checkout'); }
+const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
+let attempt;
+async function checkoutKey(body) {
+  if (attempt?.body === body) return attempt.token;
+  const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+  attempt = { body, token };
+  if (crypto.subtle) {
+    const signature = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body))));
+    try {
+      const previous = JSON.parse(sessionStorage.getItem('vlone_attempt'));
+      if (previous?.signature === signature) attempt.token = previous.token;
+      sessionStorage.setItem('vlone_attempt', JSON.stringify({ signature, token: attempt.token }));
+    } catch {}
+  }
+  return attempt.token;
 }
+form.onsubmit = async event => {
+  event.preventDefault();
+  if (pay.disabled || window.catalogOnly || !validateCustomer(form)) return;
+  pay.disabled = true;
+  msg.textContent = '';
+  const submitted = shownCart;
+  const total = shownTotal;
+  try {
+    const user = await currentUser;
+    const body = JSON.stringify({ ...Object.fromEntries(new FormData(form)), userId: user?.id ?? null,
+      expectedTotal: total, items: submitted.map(({ id, size, qty }) => ({ id, size, qty })) });
+    const token = await checkoutKey(body);
+    const order = await requestJson('/api/checkout', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-order-token': token }, body,
+    });
+    const href = '/success.html?id=' + order.id + (user ? '' : '#' + token);
+    try {
+      if (!user) sessionStorage.setItem('vlone_last_guest', href);
+      sessionStorage.removeItem('vlone_attempt');
+    } catch {}
+    Cart.set(Cart.get().map(row => {
+      const line = submitted.find(item => item.id === row.id && item.size === row.size);
+      return { ...row, qty: row.qty - (line?.qty ?? 0) };
+    }).filter(row => row.qty > 0));
+    location.assign(href);
+  } catch (error) {
+    if (error.message === 'priceChanged') {
+      Cart.set(Cart.get().map(row => {
+        const line = error.data.items.find(item => item.id === row.id && item.size === row.size);
+        return line ? { ...row, price: line.price } : row;
+      }));
+    }
+    msg.textContent = errorText(error);
+    pay.disabled = false;
+  }
+};
+window.addEventListener('cart:update', render);
+window.addEventListener('storage', render);
 render();
-</script>
-</body></html>
+</script></body></html>

@@ -4,8 +4,8 @@ import { existsSync, mkdirSync, renameSync } from 'node:fs';
 const fp = (rel) => new URL(rel, import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1');
 mkdirSync(fp('./data/'), { recursive: true });
 // ย้ายฐานข้อมูลจากชื่อเดิม (zlone.db) มาเป็น vlone.db โดยเก็บออเดอร์เดิมไว้
-if (existsSync(fp('./data/zlone.db')) && !existsSync(fp('./data/vlone.db'))) renameSync(fp('./data/zlone.db'), fp('./data/vlone.db'));
-export const db = new DatabaseSync(fp('./data/vlone.db'));
+if (!process.env.DB_PATH && existsSync(fp('./data/zlone.db')) && !existsSync(fp('./data/vlone.db'))) renameSync(fp('./data/zlone.db'), fp('./data/vlone.db'));
+export const db = new DatabaseSync(process.env.DB_PATH || fp('./data/vlone.db'));
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS products (
@@ -44,6 +44,26 @@ CREATE TABLE IF NOT EXISTS order_items (
 try { db.exec("ALTER TABLE products ADD COLUMN description_en TEXT NOT NULL DEFAULT ''"); } catch {}
 try { db.exec("ALTER TABLE orders ADD COLUMN tracking TEXT NOT NULL DEFAULT ''"); } catch {}
 try { db.exec("ALTER TABLE orders ADD COLUMN updated_at TEXT"); } catch {}
+db.exec(`
+  PRAGMA busy_timeout=5000;
+  CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('customer','admin'))
+  );
+  CREATE TABLE IF NOT EXISTS sessions (
+    hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), expires INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS bank_transfers (
+    order_id INTEGER PRIMARY KEY REFERENCES orders(id), token_hash TEXT UNIQUE NOT NULL,
+    request_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, slip BLOB, slip_type TEXT,
+    submitted_at INTEGER, bank_reference TEXT UNIQUE, checked_at INTEGER, review_note TEXT
+  );
+  CREATE INDEX IF NOT EXISTS transfer_expiry ON bank_transfers(expires_at);
+`);
+if (!db.prepare('PRAGMA table_info(orders)').all().some(column => column.name === 'user_id')) {
+  db.exec('ALTER TABLE orders ADD COLUMN user_id INTEGER REFERENCES users(id)');
+}
+db.exec('CREATE INDEX IF NOT EXISTS customer_orders ON orders(user_id,id)');
 const EN = {
   'VLONE Static Tee': 'Oversized 240gsm cotton tee with a V logo print on the chest.',
   'VLONE Ghost Tee': 'White tee with a ghost graphic printed on the back.',
@@ -74,3 +94,13 @@ if (count === 0) {
 }
 const setEn = db.prepare("UPDATE products SET description_en=? WHERE name=? AND description_en=''");
 Object.entries(EN).forEach(([n, d]) => setEn.run(d, n));
+
+db.exec(`CREATE TABLE IF NOT EXISTS shipping_profiles (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  firstName TEXT NOT NULL, lastName TEXT NOT NULL, phone TEXT NOT NULL,
+  house TEXT NOT NULL, building TEXT, village TEXT, moo TEXT, soi TEXT, road TEXT,
+  province TEXT NOT NULL, district TEXT NOT NULL, subdistrict TEXT NOT NULL, postalCode TEXT NOT NULL
+)`);
+if (!db.prepare('PRAGMA table_info(orders)').all().some(column => column.name === 'phone')) {
+  db.exec("ALTER TABLE orders ADD COLUMN phone TEXT NOT NULL DEFAULT ''");
+}

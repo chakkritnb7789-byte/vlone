@@ -8,8 +8,10 @@ const ICON = {
 };
 
 const Cart = {
-  get() { try { return JSON.parse(localStorage.getItem('vlone_cart')) || []; } catch { return []; } },
-  set(c) { try { localStorage.setItem('vlone_cart', JSON.stringify(c)); } catch {} renderCount(); renderDrawer(); },
+  get() { try { const entries = JSON.parse(localStorage.getItem('vlone_cart'));
+    return Array.isArray(entries) ? entries.filter(item => Number.isSafeInteger(item?.id) && Number.isSafeInteger(item.qty) &&
+      item.qty > 0 && Number.isSafeInteger(item.price) && typeof item.size === 'string') : []; } catch { return []; } },
+  set(c) { try { localStorage.setItem('vlone_cart', JSON.stringify(c)); } catch {} renderCount(); renderDrawer(); window.dispatchEvent(new Event('cart:update')); },
   add(item) {
     const c = Cart.get();
     const f = c.find((x) => x.id === item.id && x.size === item.size);
@@ -44,6 +46,10 @@ document.body.insertAdjacentHTML('afterbegin', `
       <kbd class="sb-key">/</kbd>
     </button>
     <button class="icon-btn cart-link" id="openCart" aria-label="${t('cart')}">${ICON.bag}<span class="lbl">${t('cart')}</span><b id="count">0</b></button>
+    <a id="accountLink" class="icon-btn" href="/account.html" aria-label="${t('login')}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg>
+      <span>${t('login')}</span>
+    </a>
   </nav>
 </header>
 <div id="search" aria-hidden="true">
@@ -69,7 +75,7 @@ document.body.insertAdjacentHTML('beforeend', `<footer class="ft">
     </div>
     <div class="ft-grid">
       <div class="ft-col"><h4><i>01</i>${t('shop')}</h4><a href="/shop.html?c=tee">${t('tees')}</a><a href="/shop.html?c=hoodie">${t('hoodies')}</a><a href="/shop.html?c=bottom">${t('bottoms')}</a><a href="/shop.html?c=accessory">${t('accessories')}</a></div>
-      <div class="ft-col"><h4><i>02</i>${t('help')}</h4><a href="/cart.html">${t('cart')}</a><a href="/track.html">${t('trackOrder')}</a><a href="#">${t('shipping')}</a><a href="#">${t('returns')}</a><a href="/admin.html">${t('admin')}</a></div>
+      <div class="ft-col"><h4><i>02</i>${t('help')}</h4><a href="/cart.html">${t('cart')}</a><a href="/track.html">${t('trackOrder')}</a><a href="#">${t('shipping')}</a><a href="#">${t('returns')}</a></div>
       <div class="ft-col ft-nl"><h4><i>03</i>${t('newsletter')}</h4><p>${t('nlTxt')}</p>
         <form class="nl2" onsubmit="event.preventDefault();toast(t('thanksNl'));this.reset()"><input type="email" required placeholder="${t('email')}"><button aria-label="${t('join')}">→</button></form>
         <div class="ft-social">${['IG', 'TT', 'YT', 'X'].map((s) => `<a href="#" aria-label="${s}">${s}</a>`).join('')}</div>
@@ -87,9 +93,9 @@ function toast(x) { const el = document.getElementById('toast'); el.textContent 
 function renderCount() { const n = Cart.get().reduce((s, x) => s + x.qty, 0); const el = document.getElementById('count'); if (el) el.textContent = n; const d = document.getElementById('dcount'); if (d) d.textContent = n; }
 
 function card(p) {
-  const tag = p.stock <= 0 ? `<span class="tag out">${t('soldOut')}</span>` : p.stock <= 5 ? `<span class="tag">${t('lowStock')}</span>` : '';
+  const tag = p.stock <= 0 ? `<span class="tag out">${t('soldOut')}</span>` : (p.low ?? p.stock <= 3) ? `<span class="tag">${t('lowStock')}</span>` : '';
   return `<a class="card rv" href="/product.html?id=${p.id}">
-    <div class="ph">${tag}<img class="a" src="/img/${p.id}.svg" alt="${esc(p.name)}" loading="lazy"><img class="b" src="/img/${p.id}.svg?v=back" alt="" loading="lazy"><span class="qa">${t('viewProduct')}</span></div>
+    <div class="ph">${tag}<img class="a" src="${p.images?.length ? `./img/photo/${p.images[0]}.webp` : `./img/${p.id}.svg`}" alt="${esc(p.name)}" loading="lazy"><img class="b" src="${p.images?.length ? `./img/photo/${p.images[1] ?? p.images[0]}.webp` : `./img/${p.id}.svg?v=back`}" alt="" loading="lazy"><span class="qa">${t('viewProduct')}</span></div>
     <div class="meta"><span>${esc(p.name)}</span><span>${baht(p.price)}</span></div></a>`;
 }
 const skeleton = (n) => Array(n).fill('<div><div class="skel"></div></div>').join('');
@@ -154,10 +160,44 @@ function renderDrawer() {
   if (!c.length) { body.innerHTML = `<p class="sub" style="padding:30px 0">${t('cartEmpty')}</p>`; foot.innerHTML = `<a class="btn" style="width:100%;text-align:center" href="/shop.html">${t('shopNow')}</a>`; return; }
   body.innerHTML = c.map((x, i) => `<div class="line"><img src="/img/${x.id}.svg" alt=""><div>${esc(x.name)}<br><small>${t('size')} ${esc(x.size)} · x${x.qty}</small><br><button class="rm" data-i="${i}">${t('remove')}</button></div><span style="font-family:'Space Mono'">${baht(x.price * x.qty)}</span></div>`).join('');
   const total = c.reduce((s, x) => s + x.price * x.qty, 0);
-  foot.innerHTML = `<div style="display:flex;justify-content:space-between;font:700 14px 'Space Mono';margin-bottom:14px"><span>${t('subtotal')}</span><span>${baht(total)}</span></div><a class="btn red" style="width:100%;text-align:center" href="/cart.html">${t('checkout')}</a>`;
+  foot.innerHTML = `<div style="display:flex;justify-content:space-between;font:700 14px 'Space Mono';margin-bottom:14px"><span>${t('subtotal')}</span><span>${baht(total)}</span></div><a class="btn red" style="width:100%;text-align:center" href="/cart.html">${t(window.catalogOnly ? 'cart' : 'checkout')}</a>`;
   body.querySelectorAll('.rm').forEach((b) => b.onclick = () => { const cc = Cart.get(); cc.splice(+b.dataset.i, 1); Cart.set(cc); });
 }
 
 renderCount();
 addEventListener('load', () => document.body.classList.add('ready'));
 setTimeout(() => document.body.classList.add('ready'), 1500);
+
+async function requestJson(path, options = {}) {
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) throw Object.assign(new Error(data.error), { data });
+  return data;
+}
+function postJson(path, data) {
+  return requestJson(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+}
+function errorText(error) {
+  return Object.hasOwn(I18N[LANG], error.message) ? t(error.message) : t('failed');
+}
+async function signOut() {
+  try {
+    await postJson('/api/auth/logout', {});
+    location.replace('/account.html');
+  } catch (error) { toast(errorText(error)); }
+}
+const accountLink = document.getElementById('accountLink');
+const currentUser = window.catalogOnly ? Promise.resolve(null) : requestJson('/api/auth/me').then(data => data.user);
+if (window.catalogOnly) {
+  accountLink.remove();
+  document.querySelector('a[href$="track.html"]')?.remove();
+} else {
+  currentUser.then(user => {
+    if (!user) return;
+    const label = t(user.role === 'admin' ? 'admin' : 'account');
+    accountLink.querySelector('span').textContent = label;
+    accountLink.setAttribute('aria-label', label);
+    if (user.role === 'admin') accountLink.href = '/admin.html';
+  }).catch(() => toast(t('failed')));
+}
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });

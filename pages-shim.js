@@ -1,3 +1,4 @@
+window.catalogOnly = true;
 // GitHub Pages static demo: answer the store's /api calls in the browser from products.json.
 (() => {
   const realFetch = window.fetch.bind(window);
@@ -27,7 +28,6 @@
       const p = ps.find((x) => x.id === +m[1]);
       return p ? json(p) : json({ error: 'not found' }, 404);
     }
-    if (path === '/api/checkout') return json({ error: 'เวอร์ชัน GitHub Pages เป็นเดโม — การชำระเงิน Stripe ใช้ได้เฉพาะเมื่อรันเซิร์ฟเวอร์ (npm start)' }, 503);
     return json({ error: 'เดโมบน GitHub Pages ไม่มีระบบหลังบ้าน — รันเซิร์ฟเวอร์เพื่อใช้งานหน้านี้' }, 503);
   };
 })();

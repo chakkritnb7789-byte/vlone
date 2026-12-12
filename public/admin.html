@@ -1,95 +1,29 @@
 <!doctype html>
-<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex">
-<title>Admin — VLONE</title><link rel="stylesheet" href="/style.css"></head>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>VLONE Admin</title>
+  <link rel="stylesheet" href="/admin.css">
+  <script src="/i18n.js"></script>
+  <script defer src="/admin.js"></script>
+</head>
 <body>
-<main class="wrap">
-  <h2 class="title">ADMIN</h2>
-  <form id="login"><input id="pw" type="password" placeholder="รหัสผ่านแอดมิน" style="max-width:260px" autocomplete="current-password"> <button class="btn dark">เข้าสู่ระบบ</button><p class="err" id="lerr"></p></form>
-  <div id="panel" hidden>
-    <div class="filters" id="tabs" style="margin-bottom:16px"><button class="on" data-t="orders">Orders</button><button data-t="products">Products</button><button data-t="out">ออกจากระบบ</button></div>
-    <div id="view"></div>
+  <div id="shell" hidden>
+    <aside id="sidebar">
+      <a class="brand" href="#dashboard"><strong>VLONE</strong> <span>ADMIN</span></a>
+      <nav id="menu"></nav>
+      <div id="bottom"></div>
+    </aside>
+    <button id="shade" hidden></button>
+    <div id="workspace">
+      <header id="top"></header>
+      <main id="main"></main>
+    </div>
   </div>
-</main>
-<script src="/i18n.js"></script>
-<script src="/app.js"></script>
-<script>
-let PW = '';
-try { PW = sessionStorage.getItem('vl_pw') || ''; } catch {}
-const api = (u, o = {}) => fetch(u, { ...o, headers: { 'Content-Type': 'application/json', 'x-admin-password': PW } });
-const ST = ['pending', 'paid', 'shipped', 'delivered', 'cancelled', 'expired'];
-let filter = '';
-async function start() {
-  const r = await api('/api/admin/summary');
-  if (!r.ok) { lerr.textContent = PW ? 'รหัสผ่านไม่ถูกต้อง' : ''; try { sessionStorage.removeItem('vl_pw'); } catch {} return; }
-  try { sessionStorage.setItem('vl_pw', PW); } catch {}
-  login.hidden = true; panel.hidden = false; showOrders();
-}
-login.onsubmit = (e) => { e.preventDefault(); PW = pw.value; start(); };
-tabs.onclick = (e) => {
-  const tb = e.target.dataset.t; if (!tb) return;
-  if (tb === 'out') { try { sessionStorage.removeItem('vl_pw'); } catch {} location.reload(); return; }
-  [...tabs.children].forEach(b => b.classList.toggle('on', b === e.target));
-  tb === 'orders' ? showOrders() : showProducts();
-};
-async function showOrders() {
-  const [s, os] = await Promise.all([api('/api/admin/summary').then(r => r.json()), api('/api/admin/orders' + (filter ? '?status=' + filter : '')).then(r => r.json())]);
-  view.innerHTML = `<div class="stats">
-      <div>ยอดขาย<b>${baht(s.revenue)}</b></div><div>ออเดอร์ที่ขายได้<b>${s.orders}</b></div>
-      <div>วันนี้<b>${s.today}</b></div><div>รอจัดส่ง<b>${s.toShip}</b></div>
-      <div>สต็อกใกล้หมด<b class="${s.lowStock.length ? 'low' : ''}">${s.lowStock.length}</b><small>${s.lowStock.map(p => esc(p.name) + ' (' + p.stock + ')').join('<br>')}</small></div>
-    </div>
-    <div class="filters" style="margin-bottom:12px">
-      <select id="fs"><option value="">ทุกสถานะ</option>${ST.map(x => `<option ${x === filter ? 'selected' : ''}>${x}</option>`).join('')}</select>
-      <button id="csv">ดาวน์โหลด CSV</button>
-    </div>
-    <div class="adm-scroll"><table><tr><th>#</th><th>วันที่</th><th>ลูกค้า</th><th>สินค้า</th><th>ยอด</th><th>สถานะ / เลขพัสดุ</th></tr>
-    ${os.map(o => `<tr data-id="${o.id}"><td>${esc(o.no)}</td><td>${esc(o.created_at)}</td><td>${esc(o.name || '-')}<br><small>${esc(o.email || '')}</small><br><small>${esc(o.address || '')}</small></td>
-      <td>${o.items.map(i => `${esc(i.name)} (${esc(i.size)}) x${i.qty}`).join('<br>')}</td><td>${baht(o.total)}</td>
-      <td><span class="badge ${esc(o.status)}">${esc(o.status)}</span><br>
-        <select name="status">${ST.map(x => `<option ${x === o.status ? 'selected' : ''}>${x}</option>`).join('')}</select>
-        <input name="tracking" value="${esc(o.tracking || '')}" placeholder="เลขพัสดุ">
-        <button class="btn" style="padding:6px 14px;margin-top:6px">บันทึก</button><p class="err"></p></td></tr>`).join('') || '<tr><td colspan="6">ไม่มีออเดอร์</td></tr>'}</table></div>`;
-  fs.onchange = () => { filter = fs.value; showOrders(); };
-  csv.onclick = async () => {
-    const b = await (await api('/api/admin/orders.csv')).blob();
-    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'vlone-orders.csv'; a.click(); URL.revokeObjectURL(a.href);
-  };
-  view.querySelectorAll('tr[data-id] button').forEach(b => b.onclick = async () => {
-    const tr = b.closest('tr'), st = tr.querySelector('[name=status]').value;
-    if (st === 'cancelled' && !confirm('ยกเลิกออเดอร์นี้? สต็อกจะถูกคืน (คืนเงินลูกค้าใน Stripe Dashboard)')) return;
-    const r = await api('/api/admin/orders/' + tr.dataset.id, { method: 'PUT', body: JSON.stringify({ status: st, tracking: tr.querySelector('[name=tracking]').value }) });
-    if (!r.ok) { tr.querySelector('.err').textContent = (await r.json()).error; return; }
-    showOrders();
-  });
-}
-async function showProducts() {
-  const ps = await (await api('/api/admin/products')).json();
-  const row = (p) => `<tr data-id="${p.id || ''}">
-    <td>${p.id ? `<img src="/img/${p.id}.svg" width="50">` : 'ใหม่'}</td>
-    <td><input name="name" value="${esc(p.name || '')}" placeholder="ชื่อสินค้า"><textarea name="description" rows="2" placeholder="รายละเอียด (TH)">${esc(p.description || '')}</textarea><textarea name="description_en" rows="2" placeholder="Description (EN)">${esc(p.description_en || '')}</textarea></td>
-    <td><select name="category">${['tee', 'hoodie', 'bottom', 'accessory'].map(c => `<option ${c === p.category ? 'selected' : ''}>${c}</option>`).join('')}</select>
-        <input name="sizes" value="${esc(p.sizes || 'S,M,L,XL')}"></td>
-    <td><input name="price" type="number" min="1" value="${p.price || ''}" placeholder="ราคา"><input name="stock" type="number" min="0" value="${p.stock ?? 20}" placeholder="สต็อก" class="${p.id && p.stock <= 3 ? 'low' : ''}"></td>
-    <td><input name="color" type="color" value="${esc(p.color || '#111111')}"><input name="accent" type="color" value="${esc(p.accent || '#e63946')}"></td>
-    <td><label><input name="active" type="checkbox" style="width:auto" ${p.active !== 0 ? 'checked' : ''}> แสดง</label><br>
-      <button class="btn" data-a="save" style="padding:6px 14px;margin-top:6px">${p.id ? 'บันทึก' : 'เพิ่ม'}</button>
-      ${p.id && p.active ? '<button class="btn dark" data-a="hide" style="padding:6px 14px;margin-top:6px">ลบ</button>' : ''}<p class="err"></p></td></tr>`;
-  view.innerHTML = `<div class="adm-scroll"><table><tr><th></th><th>ชื่อ / รายละเอียด</th><th>หมวด / ไซซ์</th><th>ราคา / สต็อก</th><th>สี</th><th></th></tr>${ps.map(row).join('')}${row({})}</table></div>`;
-  view.querySelectorAll('tr[data-id] button').forEach(b => b.onclick = async () => {
-    const tr = b.closest('tr'), id = tr.dataset.id, d = {};
-    let r;
-    if (b.dataset.a === 'hide') {
-      if (!confirm('ลบสินค้านี้ออกจากหน้าร้าน? (ออเดอร์เก่ายังเก็บไว้)')) return;
-      r = await api('/api/admin/products/' + id, { method: 'DELETE' });
-    } else {
-      tr.querySelectorAll('[name]').forEach(i => d[i.name] = i.type === 'checkbox' ? i.checked : i.value);
-      r = await api('/api/admin/products' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body: JSON.stringify(d) });
-    }
-    if (!r.ok) { tr.querySelector('.err').textContent = (await r.json()).error; return; }
-    toast('บันทึกแล้ว'); showProducts();
-  });
-}
-if (PW) start();
-</script>
-</body></html>
+  <dialog id="drawer"></dialog>
+  <div role="status" id="notice" hidden></div>
+  <div id="print"></div>
+</body>
+</html>

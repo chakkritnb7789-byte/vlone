@@ -1,20 +1,73 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>คำสั่งซื้อ — VLONE</title><link rel="stylesheet" href="/style.css"></head>
-<body>
-<main class="wrap" id="box" data-i18n="checking"></main>
-<script src="/i18n.js"></script>
-<script src="/app.js"></script>
+<meta name="referrer" content="no-referrer"><title>Order — VLONE</title><link rel="stylesheet" href="/style.css"></head>
+<body><main class="wrap"><section class="member-panel" id="orderView" aria-live="polite"></section></main>
+<script src="/i18n.js"></script><script src="/app.js"></script>
 <script>
-const sid = new URLSearchParams(location.search).get('session_id');
-fetch('/api/orders/by-session/' + encodeURIComponent(sid)).then(r => r.json()).then(o => {
-  if (o.error) { box.innerHTML = '<p class="err">' + esc(o.error) + '</p>'; return; }
-  if (o.status === 'paid') Cart.clear();
-  box.innerHTML = `<h2 class="title">${o.status === 'paid' ? t('thanks') : t('waiting')}</h2>
-    <p style="margin-top:16px">${t('orderNo')} <b>#${o.no}</b> · ${t('status')} <span class="badge ${o.status}">${t(o.status)}</span></p>
-    <p style="margin:8px 0 20px;color:#888">${esc(o.name || '')} · ${esc(o.email || '')}<br>${esc(o.address || '')}</p>
-    <table>${o.items.map(i => `<tr><td>${esc(i.name)}</td><td>${esc(i.size)}</td><td>x${i.qty}</td><td>${baht(i.price * i.qty)}</td></tr>`).join('')}</table>
-    <div class="sum"><div class="total">${t('total')} ${baht(o.total)}</div><a class="btn" href="/track.html?id=${o.no}">${t('trackOrder')}</a> <a class="btn dark" href="/shop.html">${t('continueShop')}</a></div>`;
-});
-</script>
-</body></html>
+const view = document.getElementById('orderView');
+const id = new URLSearchParams(location.search).get('id');
+const url = '/api/orders/' + encodeURIComponent(id);
+const headers = location.hash ? { 'x-order-token': location.hash.slice(1) } : {};
+let timer;
+async function copyText(button, value) {
+  try {
+    await navigator.clipboard.writeText(value);
+    button.textContent = t('copied');
+  } catch { prompt(button.textContent, value); }
+}
+async function loadOrder() {
+  clearTimeout(timer);
+  view.textContent = t('checking');
+  try {
+    if (!/^\d+$/.test(id || '')) throw new Error('orderNotFound');
+    if (!location.hash && !(await currentUser)) throw new Error('loginRequired');
+    const order = await requestJson(url, { headers });
+    const waiting = order.status === 'awaiting_transfer';
+    const closed = ['expired', 'cancelled'].includes(order.status);
+    view.innerHTML = `<h2>${esc(t(order.status))}</h2><strong>${order.no}</strong>
+      ${order.items.map(i => `<p>${esc(i.name)} (${esc(i.size)}) × ${i.qty} · ${baht(i.price*i.qty)}</p>`).join('')}
+      <h3>${t('total')} ${baht(order.total)}</h3>
+      ${order.tracking ? `<p>${t('trackingNo')} ${esc([order.carrier,order.tracking].filter(Boolean).join(' · '))}</p>` : ''}
+      ${closed ? `<p>${t('closed')}</p>` : ''}
+      ${order.review_note ? `<p class="note">${waiting ? t('reupload') : ''} ${esc(order.review_note)}</p>` : ''}
+      ${waiting ? `<h3>${t('bank')} · ${esc(order.account)}</h3>
+        <button id="copyBank" class="text-action">${t('copyAccount')}</button>
+        <img class="bank-qr" src="/media/kbank-transfer.jpg" alt="Kasikornbank QR">
+        <p>${t('checkRecipient')}</p><p>${t('deadline')} ${new Date(order.expires_at).toLocaleString(LANG, {timeZone:'Asia/Bangkok'})} ICT</p>
+        <form id="upload" class="store-form"><label>${t('receipt')}<input type="file" name="slip" required accept="image/jpeg,image/png"></label>
+          <button class="btn red">${t('send')}</button><p class="err" role="alert"></p></form>` : ''}
+      ${location.hash ? `<p>${t('guestLink')}</p><button class="text-action" id="copyLink">${t('copyOrder')}</button>` : ''}
+      <p><button class="text-action" id="refresh">${t('refresh')}</button></p>`;
+    view.querySelector('#refresh').onclick = loadOrder;
+    if (location.hash) view.querySelector('#copyLink').onclick = e => copyText(e.currentTarget, location.href);
+    if (waiting) {
+      timer = setTimeout(loadOrder, Math.max(100, order.expires_at - order.serverTime + 50));
+      view.querySelector('#copyBank').onclick = e => copyText(e.currentTarget, order.account);
+      view.querySelector('#upload').onsubmit = async event => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const file = form.elements.slip.files[0];
+        const button = form.querySelector('button');
+        button.disabled = true;
+        try {
+          if (!file || file.size > 5242880 || !['image/png','image/jpeg'].includes(file.type)) throw new Error('invalidSlip');
+          await requestJson(url + '/slip', { method: 'PUT', headers: { ...headers, 'Content-Type': file.type }, body: file });
+          await loadOrder();
+        } catch (error) {
+          if (error.message === 'orderChanged') return loadOrder();
+          form.querySelector('.err').textContent = errorText(error);
+          button.disabled = false;
+        }
+      };
+    }
+  } catch (error) {
+    view.textContent = errorText(error);
+    const link = document.createElement('a');
+    link.className = 'text-action';
+    link.href = error.message === 'loginRequired' ? '/account.html' : location.href;
+    link.textContent = t(error.message === 'loginRequired' ? 'login' : 'refresh');
+    view.append(document.createElement('br'), link);
+  }
+}
+loadOrder();
+</script></body></html>

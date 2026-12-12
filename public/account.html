@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Account — VLONE</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<main class="wrap">
+  <section class="member-panel" id="member" aria-live="polite"></section>
+</main>
+<script src="/i18n.js"></script>
+<script src="/app.js"></script>
+<script src="/shipping.js"></script>
+<script>
+const member = document.getElementById('member');
+async function showForm(mode, user, shipping) {
+  const editing = mode === 'editShipping';
+  const register = mode === 'register';
+  const login = mode === 'login';
+  member.classList.toggle('wide-panel', !login);
+  member.innerHTML = `<h2 class="title">${t(mode)}</h2>
+    <form class="store-form">
+      ${login ? inputField('email','type="email" maxlength="254" autocomplete="email"') + passwordField('password',false) : customerFields(mode)}
+      <p class="err" role="alert"></p>
+      <button class="btn red" type="submit" disabled>${t(editing ? 'saveProfile' : mode)}</button>
+    </form>
+    <button class="text-action">${t(editing ? 'cancelEdit' : register ? 'login' : 'register')}</button>`;
+  const toggle = member.querySelector('.text-action');
+  const form = member.querySelector('form');
+  const submit = form.querySelector('[type=submit]');
+  toggle.onclick = () => {
+    if (editing) location.reload();
+    else showForm(register ? 'login' : 'register');
+  };
+  setupCustomerForm(form);
+  if (!login) {
+    form.inert = true;
+    try { await fillAddress(form, user, shipping); }
+    catch {
+      form.inert = false;
+      form.querySelector('.err').textContent = t('failed');
+      areaRequest = undefined;
+      return;
+    }
+    form.inert = false;
+  }
+  form.onsubmit = async event => {
+    event.preventDefault();
+    form.querySelector('.err').textContent = '';
+    if (submit.disabled || !validateCustomer(form)) return;
+    submit.disabled = toggle.disabled = true;
+    const data = Object.fromEntries(new FormData(form));
+    try {
+      if (editing) {
+        await requestJson('/api/account/profile', { method: 'PUT', headers: { 'Content-Type':'application/json' }, body: JSON.stringify(data) });
+        location.reload();
+      } else {
+        const result = await postJson('/api/auth/' + mode, data);
+        location.replace(result.user.role === 'admin' ? '/admin.html' : '/account.html');
+      }
+    } catch (error) {
+      const field = error.message === 'duplicateEmail' ? 'email' : error.data?.field;
+      if (field) {
+        markField(form, field, errorText(error));
+        form.elements.namedItem(field).focus();
+      } else form.querySelector('.err').textContent = errorText(error);
+      submit.disabled = toggle.disabled = false;
+    }
+  };
+  submit.disabled = false;
+}
+async function showMember(user) {
+  if (!user) return showForm('login');
+  if (user.role === 'admin') return location.replace('/admin.html');
+  const [{ shipping }, orders] = await Promise.all([requestJson('/api/account/profile'), requestJson('/api/account/orders')]);
+  member.innerHTML = `<h2 class="title">${t('account')}</h2><p>${esc(user.name)}</p><p>${esc(user.email)}</p>
+    <h3>${t('shippingTitle')}</h3>
+    ${shipping ? `<p>${esc(shipping.phone)}</p><p>${esc(shipping.address)}</p>` : `<p>${t('completeProfile')}</p>`}
+    <button id="editShipping" class="text-action">${t('editShipping')}</button>
+    <p><button id="logout" class="text-action">${t('logout')}</button></p>
+    <h3>${t('history')}</h3><div id="historyList"></div>`;
+  member.querySelector('#logout').onclick = signOut;
+  member.querySelector('#editShipping').onclick = () => showForm('editShipping', user, shipping);
+  member.querySelector('#historyList').innerHTML = orders.map(order => `<a class="history-row" href="/success.html?id=${order.id}">
+    <strong>${order.no} · ${baht(order.total)}</strong><span>${esc(order.created_at)} · ${esc(t(order.status))}</span>
+    ${order.tracking ? `<span>${t('trackingNo')} ${esc([order.carrier,order.tracking].filter(Boolean).join(' · '))}</span>` : ''}</a>`).join('') || t('emptyHistory');
+}
+currentUser.then(showMember).catch(error => { member.textContent = errorText(error); });
+</script></body></html>
