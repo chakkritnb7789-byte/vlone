@@ -34,8 +34,11 @@ export async function setupAccounts(app) {
     res.set('Cache-Control', 'no-store');
     if (!['GET', 'HEAD'].includes(req.method)) {
       const origin = req.get('origin');
+      // TLS can terminate at a tunnel outside the trusted proxy range.
+      // Match the exact public host without trusting forwarded IP headers.
+      const sameHostHttps = origin === 'https://' + req.get('host');
       if (req.get('sec-fetch-site') === 'cross-site' ||
-          (origin && origin !== req.protocol + '://' + req.get('host')) ||
+          (origin && !sameHostHttps && origin !== req.protocol + '://' + req.get('host')) ||
           (!origin && req.get('x-vlone') !== '1')) return res.status(403).json({ error: 'origin' });
     }
     const token = req.get('cookie')?.match(/(?:^|;\s*)vl_session=([a-f0-9]{64})(?:;|$)/)?.[1];
@@ -112,7 +115,7 @@ export async function setupAccounts(app) {
         const token = randomBytes(32).toString('hex');
         db.prepare('DELETE FROM sessions WHERE expires<=? OR hash=?').run(now, req.sessionHash ?? null);
         db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(token), user.id, now + duration);
-        res.cookie('vl_session', token, { httpOnly: true, secure: req.secure, sameSite: 'lax', maxAge: duration });
+        res.cookie('vl_session', token, { httpOnly: true, secure: req.secure || req.get('origin') === 'https://' + req.get('host'), sameSite: 'lax', maxAge: duration });
         res.json({ user: profile(user) });
       } catch (error) { next(error); }
     });

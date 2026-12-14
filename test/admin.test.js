@@ -91,6 +91,11 @@ test('same-host tunnel accepts HTTPS origin and rejects unrelated origins',async
   const response=await request('auth/login',{email,password},'POST',headers);
   assert.equal(response.status,200);
   assert.match(response.headers.get('set-cookie'),/; Secure/);
+  const tunnel=await request('auth/login',{email,password},'POST',{origin:headers.origin});
+  assert.equal(tunnel.status,200);
+  assert.match(tunnel.headers.get('set-cookie'),/; Secure/);
+  const unrelated=await request('auth/logout',{},'POST',{origin:'https://other.example'});
+  assert.equal(unrelated.status,403);
   const bad=await request('auth/logout',{},'POST',{...headers,origin:'https://other.example'});
   assert.equal(bad.status,403);
 });
