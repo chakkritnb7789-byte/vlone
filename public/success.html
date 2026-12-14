@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer"><title>Order — VLONE</title><link rel="stylesheet" href="/style.css"></head>
+<meta name="referrer" content="no-referrer"><title data-title="order">Order — VLONE</title><link rel="stylesheet" href="/style.css"></head>
 <body><main class="wrap"><section class="member-panel" id="orderView" aria-live="polite"></section></main>
 <script src="/i18n.js"></script><script src="/app.js"></script>
 <script>
@@ -25,15 +25,15 @@ async function loadOrder() {
     const waiting = order.status === 'awaiting_transfer';
     const closed = ['expired', 'cancelled'].includes(order.status);
     view.innerHTML = `<h2>${esc(t(order.status))}</h2><strong>${order.no}</strong>
-      ${order.items.map(i => `<p>${esc(i.name)} (${esc(i.size)}) × ${i.qty} · ${baht(i.price*i.qty)}</p>`).join('')}
+      ${order.items.map(i => `<p>${esc(productName(i.name))} (${esc(sizeName(i.size))}) × ${i.qty} · ${baht(i.price*i.qty)}</p>`).join('')}
       <h3>${t('total')} ${baht(order.total)}</h3>
-      ${order.tracking ? `<p>${t('trackingNo')} ${esc([order.carrier,order.tracking].filter(Boolean).join(' · '))}</p>` : ''}
+      ${order.tracking ? `<p>${t('trackingNo')} ${esc([carrierName(order.carrier),order.tracking].filter(Boolean).join(' · '))}</p>` : ''}
       ${closed ? `<p>${t('closed')}</p>` : ''}
       ${order.review_note ? `<p class="note">${waiting ? t('reupload') : ''} ${esc(order.review_note)}</p>` : ''}
       ${waiting ? `<h3>${t('bank')} · ${esc(order.account)}</h3>
         <button id="copyBank" class="text-action">${t('copyAccount')}</button>
-        <img class="bank-qr" src="/media/kbank-transfer.jpg" alt="Kasikornbank QR">
-        <p>${t('checkRecipient')}</p><p>${t('deadline')} ${new Date(order.expires_at).toLocaleString(LANG, {timeZone:'Asia/Bangkok'})} ICT</p>
+        <img class="bank-qr" src="/media/kbank-transfer.jpg" alt="${t('bankQr')}">
+        <p>${t('checkRecipient')}</p><p>${t('deadline')} ${displayDate(order.expires_at)} ${t('bangkokTime')}</p>
         <form id="upload" class="store-form"><label>${t('receipt')}<input type="file" name="slip" required accept="image/jpeg,image/png"></label>
           <button class="btn red">${t('send')}</button><p class="err" role="alert"></p></form>` : ''}
       ${location.hash ? `<p>${t('guestLink')}</p><button class="text-action" id="copyLink">${t('copyOrder')}</button>` : ''}
@@ -41,6 +41,7 @@ async function loadOrder() {
     view.querySelector('#refresh').onclick = loadOrder;
     if (location.hash) view.querySelector('#copyLink').onclick = e => copyText(e.currentTarget, location.href);
     if (waiting) {
+      localizePicker(view.querySelector('[type=file]'));
       timer = setTimeout(loadOrder, Math.max(100, order.expires_at - order.serverTime + 50));
       view.querySelector('#copyBank').onclick = e => copyText(e.currentTarget, order.account);
       view.querySelector('#upload').onsubmit = async event => {

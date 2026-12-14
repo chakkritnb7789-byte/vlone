@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VLONE</title><link rel="stylesheet" href="/style.css"></head>
+<title data-title="product">VLONE</title><link rel="stylesheet" href="/style.css"></head>
 <body>
 <main class="wrap"><div class="pd" id="pd"><div class="skel"></div><div></div></div></main>
 <main class="wrap" id="rel" hidden><div class="head"><h2 class="title" data-i18n="related"></h2></div><div class="grid" id="relg"></div></main>
@@ -12,20 +12,20 @@ const id = +new URLSearchParams(location.search).get('id');
 let size = null, qty = 1;
 fetch('/api/products/' + id).then(r => r.ok ? r.json() : null).then(p => {
   if (!p) { pd.innerHTML = `<p>${t('notFound')}</p>`; return; }
-  document.title = p.name + ' — VLONE';
+  document.title = productName(p.name) + ' — VLONE';
   const sizes = p.sizes.split(',');
   const available = selected => p.variants?.find(v=>v.size===selected)?.stock ?? p.stock;
   const pictures = p.images?.length ? p.images.map(image=>'./img/photo/'+image+'.webp') :
     [`./img/${p.id}.svg`, `./img/${p.id}.svg?v=back`];
   if (sizes.length === 1) size = sizes[0];
   pd.innerHTML = `
-    <div class="gallery rv">${pictures.map(src=>`<img src="${src}" alt="${esc(p.name)}">`).join('')}</div>
+    <div class="gallery rv">${pictures.map(src=>`<img src="${src}" alt="${esc(productName(p.name))}">`).join('')}</div>
     <div class="info rv">
       <div class="crumbs"><a href="/shop.html">${t('shop')}</a> / <a href="/shop.html?c=${p.category}">${catName(p.category)}</a></div>
-      <h1>${esc(p.name)}</h1>
+      <h1>${esc(productName(p.name))}</h1>
       <div class="price">${baht(p.price)}</div>
       <div class="label"><span>${t('size')}</span><span class="sub" id="availability">${p.stock > 0 ? (p.stock <= 3 ? t('left', p.stock) : t('inStock')) : t('soldOut')}</span></div>
-      <div class="sizes" id="sz">${sizes.map(s => `<button ${available(s) ? '' : 'disabled'} class="${s === size ? 'on' : ''}">${esc(s)}</button>`).join('')}</div>
+      <div class="sizes" id="sz">${sizes.map(s => `<button ${available(s) ? '' : 'disabled'} class="${s === size ? 'on' : ''}" data-size="${esc(s)}">${esc(sizeName(s))}</button>`).join('')}</div>
       <div class="label"><span>${t('qty')}</span></div>
       <div class="qty"><button id="m">−</button><span id="q">1</span><button id="pl">+</button></div>
       <div style="margin-top:26px"><button class="btn red" style="width:100%" id="add" ${p.stock ? '' : 'disabled'}>${p.stock ? t('addToCart') : t('soldOut')}</button></div>
@@ -36,7 +36,7 @@ fetch('/api/products/' + id).then(r => r.ok ? r.json() : null).then(p => {
         <details><summary>${t('shipping')}</summary><p>${t('shippingTxt')}</p></details>
       </div>
     </div>`;
-  sz.onclick = (e) => { if (e.target.tagName === 'BUTTON') { size = e.target.textContent;
+  sz.onclick = (e) => { if (e.target.tagName === 'BUTTON') { size = e.target.dataset.size;
     qty = Math.min(qty,available(size));
     q.textContent = qty;
     document.getElementById('availability').textContent = t('left',available(size)); [...sz.children].forEach(b => b.classList.toggle('on', b === e.target)); msg.textContent = ''; } };
@@ -47,7 +47,7 @@ fetch('/api/products/' + id).then(r => r.ok ? r.json() : null).then(p => {
     const inCart = Cart.get().filter(x=>x.id===p.id && (!p.variants?.length || x.size===size)).reduce((n,x)=>n+x.qty,0);
     if (inCart+qty>available(size)) { msg.textContent=t('stockChanged'); return; }
     Cart.add({ id: p.id, name: p.name, price: p.price, size, qty });
-    toast(t('added', p.name)); openCart();
+    toast(t('added', productName(p.name))); openCart();
   };
   pd.querySelectorAll('.gallery img').forEach(img => img.onclick = () => { zoom.querySelector('img').src = img.src; zoom.classList.add('on'); });
   zoom.onclick = () => zoom.classList.remove('on');

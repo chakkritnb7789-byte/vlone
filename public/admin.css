@@ -139,3 +139,8 @@ dialog>.row { position:sticky; top:0; background:var(--paper); padding:14px 20px
   dialog::backdrop { background:none; }
   #print { display:block!important; white-space:pre-wrap; font:18px/1.8 Tahoma,sans-serif; color:black; background:white; padding:18px; }
 }
+
+/* The native file button uses the browser language. Keep it accessible via its label. */
+label .native-picker { position:absolute; width:1px; height:1px; padding:0; margin:0; clip-path:inset(50%); overflow:hidden; }
+.file-choice { display:block; border:1px solid currentColor; border-radius:6px; padding:10px 12px; margin-top:6px; cursor:pointer; overflow-wrap:anywhere; }
+label:has(.native-picker:focus-visible) .file-choice { outline:2px solid #ed6900; outline-offset:2px; }

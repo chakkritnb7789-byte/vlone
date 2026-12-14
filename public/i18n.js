@@ -65,19 +65,41 @@ const I18N = {
   },
 };
 let LANG = 'th';
-try { LANG = localStorage.getItem('vlone_lang') || 'th'; } catch {}
-if (!I18N[LANG]) LANG = 'th';
+try { LANG = localStorage.getItem('vlone_lang') || 'th'; } catch { LANG = document.cookie.match(/(?:^|; )vlone_lang=(th|en)/)?.[1] || 'th'; }
+if (!Object.hasOwn(I18N,LANG)) LANG = 'th';
 document.documentElement.lang = LANG;
-const t = (k, ...a) => { const v = I18N[LANG][k] ?? I18N.th[k] ?? k; return typeof v === 'function' ? v(...a) : v; };
-const desc = (p) => (LANG === 'en' && p.description_en) || p.description;
+const t = (k, ...a) => { const v = I18N[LANG][k] ?? I18N[LANG].failed; return typeof v === 'function' ? v(...a) : v; };
+function desc(p) {
+  if (LANG === 'en') return p.description_en || (p.description && !/[ก-๙]/.test(p.description) ? p.description : t('noDescription'));
+  return (p.description && /[ก-๙]/.test(p.description) ? p.description : t('noDescription')).replace('240gsm ทรง oversized','240 กรัมต่อตารางเมตร ทรงโอเวอร์ไซซ์')
+    .replace('กราฟิก ghost','กราฟิกผี').replace('400gsm','400 กรัมต่อตารางเมตร');
+}
 const catName = (c) => t({ tee: 'tees', hoodie: 'hoodies', bottom: 'bottoms', accessory: 'accessories' }[c] || 'all');
-function setLang(l) { try { localStorage.setItem('vlone_lang', l); } catch {} location.reload(); }
+function setLang(l) {
+  if (!Object.hasOwn(I18N,l) || l === LANG) return;
+  try { localStorage.setItem('vlone_lang', l); }
+  catch { document.cookie = 'vlone_lang='+l+'; Path=/; SameSite=Lax'; }
+  location.reload();
+}
+window.addEventListener('storage', e => {
+  if (e.key === 'vlone_lang' && e.newValue !== LANG && Object.hasOwn(I18N,e.newValue)) location.reload();
+});
 // แปลข้อความคงที่ที่มี data-i18n
 function applyI18n(root = document) {
   root.querySelectorAll('[data-i18n]').forEach((el) => { el.innerHTML = t(el.dataset.i18n); });
 }
 
 const accountText = {
+  streetwear: ['สตรีทแวร์','Streetwear'], language: ['ภาษา','Language'],
+  heroFirst: ['อยู่เพื่อ V<em>L</em>ONE','LIVE V<em>L</em>ONE'],
+  heroSecond: ['ตายเพื่อ V<em>L</em>ONE','DIE V<em>L</em>ONE'],
+  established: ['ก่อตั้งปี','EST.'], locationTag: ['ร้อยเอ็ด','ROI-ET'], collection: ['คอลเลกชัน 01','COLLECTION 01'],
+  toTop: ['กลับด้านบน','Back to top'], order: ['คำสั่งซื้อ','Order'],
+  oneSize: ['ฟรีไซซ์','One size'], noDescription: ['ยังไม่มีคำอธิบายภาษาไทย','English description unavailable'],
+  requiredField: ['กรุณากรอกหรือเลือกข้อมูลนี้','This field is required.'],
+  invalidEmail: ['กรุณากรอกอีเมลให้ถูกต้อง','Enter a valid email address.'],
+  chooseFile: ['เลือกไฟล์','Choose file'], bankQr: ['คิวอาร์โค้ดธนาคารกสิกรไทย','Kasikornbank QR code'],
+  bangkokTime: ['เวลาไทย','Bangkok time'],
   login: ['เข้าสู่ระบบ','Sign in'], register: ['สมัครสมาชิก','Create account'], logout: ['ออกจากระบบ','Sign out'],
   account: ['บัญชีของฉัน','My account'], history: ['คำสั่งซื้อของฉัน','My orders'],
   emptyHistory: ['ยังไม่มีคำสั่งซื้อ','No orders yet'], fullName: ['ชื่อและนามสกุล','Full name'],
@@ -112,3 +134,66 @@ for (const [key, [th, en]] of Object.entries(accountText)) {
   I18N.th[key] = th;
   I18N.en[key] = en;
 }
+
+// Keep identifiers used for stock, orders and search unchanged.
+const catalogNames = new Map([
+  ['VLONE Static Tee','เสื้อยืด VLONE รุ่นสแตติก'],
+  ['VLONE Ghost Tee','เสื้อยืด VLONE รุ่นโกสต์'],
+  ['VLONE Flame Tee','เสื้อยืด VLONE รุ่นเฟลม'],
+  ['VLONE Core Hoodie','เสื้อฮู้ด VLONE รุ่นคอร์'],
+  ['VLONE Ash Hoodie','เสื้อฮู้ด VLONE รุ่นแอช'],
+  ['VLONE Blood Hoodie','เสื้อฮู้ด VLONE รุ่นบลัด'],
+  ['VLONE Cargo Pants','กางเกงคาร์โก้ VLONE'],
+  ['VLONE Track Shorts','กางเกงขาสั้น VLONE รุ่นแทร็ก'],
+  ['VLONE Logo Cap','หมวกแก๊ปโลโก้ VLONE'],
+]);
+function productName(name) {
+  if (LANG !== 'th' || !name) return name;
+  const suffix = name.match(/ #\d+$/)?.[0] || '';
+  const key = name.slice(0, name.length - suffix.length);
+  return catalogNames.has(key) ? catalogNames.get(key) + suffix : name;
+}
+const formatBaht = n => (LANG === 'th' ? '฿' : 'THB ') + Number(n).toLocaleString(LANG);
+const sizeName = size => size === 'FREE' ? t('oneSize') : size;
+function carrierName(name) {
+  if (LANG !== 'th') return name;
+  return new Map([['Thailand Post','ไปรษณีย์ไทย'],['Flash Express','แฟลช เอ็กซ์เพรส'],
+    ['J&T Express','เจแอนด์ที เอ็กซ์เพรส'],['KEX','เคอีเอ็กซ์'],['DHL','ดีเอชแอล'],
+    ['SPX Express','เอสพีเอ็กซ์ เอ็กซ์เพรส'],['Other','อื่น ๆ']]).get(name) || name;
+}
+const addressText = data => LANG === 'en' && data.address_en ? data.address_en : data.address;
+const displayDate = value => {
+  if (!value) return '';
+  const date = new Date(typeof value === 'string' ? value.replace(' ','T') + '+07:00' : value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(LANG === 'th' ? 'th-TH' : 'en-GB',
+    {timeZone:'Asia/Bangkok', dateStyle:'medium', timeStyle:'short'});
+};
+
+// Use the selected site language even when Chrome uses a different locale.
+document.addEventListener('invalid', event => {
+  const input = event.target;
+  if (!input.setCustomValidity) return;
+  input.setCustomValidity('');
+  const v = input.validity;
+  input.setCustomValidity(t(v.valueMissing ? 'requiredField' : v.typeMismatch && input.type === 'email' ? 'invalidEmail' : 'invalidInput'));
+}, true);
+for (const type of ['input','change']) document.addEventListener(type, event => event.target.setCustomValidity?.(''),true);
+document.addEventListener('reset', event => {
+  for (const field of event.target.elements) field.setCustomValidity?.('');
+});
+function localizePicker(input) {
+  const label = document.createElement('span');
+  label.className = 'file-choice';
+  input.before(label);
+  const update = () => {
+    label.textContent = input.files.length ? [...input.files].map(file=>file.name).join(', ') : t('chooseFile');
+  };
+  input.classList.add('native-picker');
+  input.setAttribute('aria-label', t('chooseFile'));
+  input.addEventListener('change',update);
+  update();
+  return update;
+}
+
+const titleKey = document.querySelector('title')?.dataset.title;
+if (titleKey) document.title = t(titleKey) + ' — VLONE';

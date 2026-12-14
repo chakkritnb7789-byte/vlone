@@ -75,6 +75,11 @@ test('catalog photos, size reservations, stale writes, payment totals and restoc
   await json('admin/'+order+'/review',{action:'approve',bankReference:'BANK1234'});
   assert.equal((await json('admin/reports')).products[0].revenue,100);
   assert.match(await (await request('admin/reports.csv')).text(),/New Tee/);
+  const thaiCSV=await (await request('admin/orders.csv?lang=th')).text();
+  assert.match(thaiCSV,/เลขคำสั่งซื้อ/);
+  assert.match(thaiCSV,/ชำระแล้ว/);
+  assert.match(await (await request('admin/orders.csv?lang=en')).text(),/Bangkok/);
+  assert.match(await (await request('admin/reports.csv?lang=th')).text(),/เสื้อยืด/);
   assert.equal((await json('admin/orders?page=1&status=paid,shipped')).count,1);
   await json('admin/'+order,{status:'cancelled'},'PUT');
   assert.equal((await json('admin/reports')).days.length,0);

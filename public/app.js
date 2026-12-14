@@ -1,6 +1,6 @@
 // ส่วนกลาง: หน้าโหลด, header, โลโก้ 3D, ค้นหา, ตะกร้า, footer, แอนิเมชัน
 // ต้องโหลด i18n.js ก่อนไฟล์นี้
-const baht = (n) => '฿' + Number(n).toLocaleString('th-TH');
+const baht = formatBaht;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ICON = {
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
@@ -38,7 +38,7 @@ document.body.insertAdjacentHTML('afterbegin', `
   <nav class="left"><a href="/shop.html">${t('shopAll')}</a><a href="/shop.html?c=tee">${t('tees')}</a><a href="/shop.html?c=hoodie">${t('hoodies')}</a><a href="/shop.html?c=bottom">${t('bottoms')}</a></nav>
   <a class="logo" href="/" aria-label="VLONE">${logo3d()}</a>
   <nav class="right">
-    <div class="lang" role="group" aria-label="Language"><button data-l="th" class="${LANG === 'th' ? 'on' : ''}">TH</button><button data-l="en" class="${LANG === 'en' ? 'on' : ''}">EN</button></div>
+    <div class="lang" role="group" aria-label="${t('language')}"><button data-l="th" class="${LANG === 'th' ? 'on' : ''}">TH</button><button data-l="en" class="${LANG === 'en' ? 'on' : ''}">EN</button></div>
     <button class="theme-btn" id="themeBtn" aria-label="${t('theme')}" title="${t('theme')}"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg></button>
     <button class="sbar" id="openSearch" aria-label="${t('search')}">
       <span class="sb-ic">${ICON.search}</span>
@@ -64,14 +64,14 @@ document.body.insertAdjacentHTML('afterbegin', `
   </div>
 </div>
 <div id="shade"></div>
-<aside id="drawer"><div class="dh"><span>${t('yourCart')} (<span id="dcount">0</span>)</span><button class="icon-btn" id="closeCart">✕</button></div><div class="db" id="dbody"></div><div class="df" id="dfoot"></div></aside>
+<aside id="drawer"><div class="dh"><span>${t('yourCart')} (<span id="dcount">0</span>)</span><button class="icon-btn" id="closeCart" aria-label="${t('close')}">✕</button></div><div class="db" id="dbody"></div><div class="df" id="dfoot"></div></aside>
 <div id="toast"></div>`);
 
 document.body.insertAdjacentHTML('beforeend', `<footer class="ft">
   <div class="ft-main">
     <div class="ft-brand">
       <div class="ft-logo">${logo3d('huge')}</div>
-      <p class="ft-tag"><span class="stk s1">EST. ${new Date().getFullYear()}</span><span class="stk s2">ROI-ET</span><span class="stk s3">COLLECTION 01</span></p>
+      <p class="ft-tag"><span class="stk s1">${t('established')} ${new Date().getFullYear()}</span><span class="stk s2">${t('locationTag')}</span><span class="stk s3">${t('collection')}</span></p>
     </div>
     <div class="ft-grid">
       <div class="ft-col"><h4><i>01</i>${t('shop')}</h4><a href="/shop.html?c=tee">${t('tees')}</a><a href="/shop.html?c=hoodie">${t('hoodies')}</a><a href="/shop.html?c=bottom">${t('bottoms')}</a><a href="/shop.html?c=accessory">${t('accessories')}</a></div>
@@ -82,7 +82,7 @@ document.body.insertAdjacentHTML('beforeend', `<footer class="ft">
       </div>
     </div>
   </div>
-  <div class="ft-bottom"><span>© ${new Date().getFullYear()} ${t('copy')}</span><button class="ft-top" onclick="scrollTo({top:0,behavior:'smooth'})">↑ TOP</button></div>
+  <div class="ft-bottom"><span>© ${new Date().getFullYear()} ${t('copy')}</span><button class="ft-top" onclick="scrollTo({top:0,behavior:'smooth'})">↑ ${t('toTop')}</button></div>
 </footer>`);
 
 document.getElementById('themeBtn').onclick = toggleTheme;
@@ -95,8 +95,8 @@ function renderCount() { const n = Cart.get().reduce((s, x) => s + x.qty, 0); co
 function card(p) {
   const tag = p.stock <= 0 ? `<span class="tag out">${t('soldOut')}</span>` : (p.low ?? p.stock <= 3) ? `<span class="tag">${t('lowStock')}</span>` : '';
   return `<a class="card rv" href="/product.html?id=${p.id}">
-    <div class="ph">${tag}<img class="a" src="${p.images?.length ? `./img/photo/${p.images[0]}.webp` : `./img/${p.id}.svg`}" alt="${esc(p.name)}" loading="lazy"><img class="b" src="${p.images?.length ? `./img/photo/${p.images[1] ?? p.images[0]}.webp` : `./img/${p.id}.svg?v=back`}" alt="" loading="lazy"><span class="qa">${t('viewProduct')}</span></div>
-    <div class="meta"><span>${esc(p.name)}</span><span>${baht(p.price)}</span></div></a>`;
+    <div class="ph">${tag}<img class="a" src="${p.images?.length ? `./img/photo/${p.images[0]}.webp` : `./img/${p.id}.svg`}" alt="${esc(productName(p.name))}" loading="lazy"><img class="b" src="${p.images?.length ? `./img/photo/${p.images[1] ?? p.images[0]}.webp` : `./img/${p.id}.svg?v=back`}" alt="" loading="lazy"><span class="qa">${t('viewProduct')}</span></div>
+    <div class="meta"><span>${esc(productName(p.name))}</span><span>${baht(p.price)}</span></div></a>`;
 }
 const skeleton = (n) => Array(n).fill('<div><div class="skel"></div></div>').join('');
 
@@ -131,7 +131,8 @@ function runSearch() {
   sph.style.opacity = sq.value ? 0 : 1;
   if (!q) { sres.innerHTML = ''; sc.textContent = ''; return; }
   sp.classList.add('on'); sres.innerHTML = skeleton(4);
-  const qq = { 'แดง': 'red', 'ดำ': 'black' }[q] || q;
+  const canonical = [...catalogNames].find(([,name]) => name === q)?.[0];
+  const qq = canonical || { 'แดง': 'red', 'ดำ': 'black' }[q] || q;
   fetch('/api/products?q=' + encodeURIComponent(qq)).then((r) => r.json()).then((ps) => {
     if (!ps.length && /red|black/i.test(qq)) return fetch('/api/products').then((r) => r.json()).then((all) => all.filter((p) => qq === 'red' ? /#(7a|e6|c1)/i.test(p.color + p.accent) : /#(0d|11|1f)/i.test(p.color)));
     return ps;
@@ -158,7 +159,7 @@ function renderDrawer() {
   const c = Cart.get(), body = document.getElementById('dbody'), foot = document.getElementById('dfoot');
   if (!body) return;
   if (!c.length) { body.innerHTML = `<p class="sub" style="padding:30px 0">${t('cartEmpty')}</p>`; foot.innerHTML = `<a class="btn" style="width:100%;text-align:center" href="/shop.html">${t('shopNow')}</a>`; return; }
-  body.innerHTML = c.map((x, i) => `<div class="line"><img src="/img/${x.id}.svg" alt=""><div>${esc(x.name)}<br><small>${t('size')} ${esc(x.size)} · x${x.qty}</small><br><button class="rm" data-i="${i}">${t('remove')}</button></div><span style="font-family:'Space Mono'">${baht(x.price * x.qty)}</span></div>`).join('');
+  body.innerHTML = c.map((x, i) => `<div class="line"><img src="/img/${x.id}.svg" alt=""><div>${esc(productName(x.name))}<br><small>${t('size')} ${esc(sizeName(x.size))} · ×${x.qty}</small><br><button class="rm" data-i="${i}">${t('remove')}</button></div><span style="font-family:'Space Mono'">${baht(x.price * x.qty)}</span></div>`).join('');
   const total = c.reduce((s, x) => s + x.price * x.qty, 0);
   foot.innerHTML = `<div style="display:flex;justify-content:space-between;font:700 14px 'Space Mono';margin-bottom:14px"><span>${t('subtotal')}</span><span>${baht(total)}</span></div><a class="btn red" style="width:100%;text-align:center" href="/cart.html">${t(window.catalogOnly ? 'cart' : 'checkout')}</a>`;
   body.querySelectorAll('.rm').forEach((b) => b.onclick = () => { const cc = Cart.get(); cc.splice(+b.dataset.i, 1); Cart.set(cc); });

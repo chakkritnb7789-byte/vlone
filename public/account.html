@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Account — VLONE</title><link rel="stylesheet" href="/style.css"></head>
+<title data-title="account">Account — VLONE</title><link rel="stylesheet" href="/style.css"></head>
 <body>
 <main class="wrap">
   <section class="member-panel" id="member" aria-live="polite"></section>
@@ -12,6 +12,8 @@
 const member = document.getElementById('member');
 async function showForm(mode, user, shipping) {
   const editing = mode === 'editShipping';
+  document.title = t(mode) + ' — VLONE';
+  history.replaceState({mode}, '');
   const register = mode === 'register';
   const login = mode === 'login';
   member.classList.toggle('wide-panel', !login);
@@ -26,7 +28,7 @@ async function showForm(mode, user, shipping) {
   const form = member.querySelector('form');
   const submit = form.querySelector('[type=submit]');
   toggle.onclick = () => {
-    if (editing) location.reload();
+    if (editing) { history.replaceState(null, ''); location.reload(); }
     else showForm(register ? 'login' : 'register');
   };
   setupCustomerForm(form);
@@ -50,7 +52,7 @@ async function showForm(mode, user, shipping) {
     try {
       if (editing) {
         await requestJson('/api/account/profile', { method: 'PUT', headers: { 'Content-Type':'application/json' }, body: JSON.stringify(data) });
-        location.reload();
+        history.replaceState(null, ''); location.reload();
       } else {
         const result = await postJson('/api/auth/' + mode, data);
         location.replace(result.user.role === 'admin' ? '/admin.html' : '/account.html');
@@ -67,20 +69,21 @@ async function showForm(mode, user, shipping) {
   submit.disabled = false;
 }
 async function showMember(user) {
-  if (!user) return showForm('login');
+  if (!user) return showForm(history.state?.mode === 'register' ? 'register' : 'login');
   if (user.role === 'admin') return location.replace('/admin.html');
   const [{ shipping }, orders] = await Promise.all([requestJson('/api/account/profile'), requestJson('/api/account/orders')]);
+  if (history.state?.mode === 'editShipping') return showForm('editShipping', user, shipping);
   member.innerHTML = `<h2 class="title">${t('account')}</h2><p>${esc(user.name)}</p><p>${esc(user.email)}</p>
     <h3>${t('shippingTitle')}</h3>
-    ${shipping ? `<p>${esc(shipping.phone)}</p><p>${esc(shipping.address)}</p>` : `<p>${t('completeProfile')}</p>`}
+    ${shipping ? `<p>${esc(shipping.phone)}</p><p>${esc(addressText(shipping))}</p>` : `<p>${t('completeProfile')}</p>`}
     <button id="editShipping" class="text-action">${t('editShipping')}</button>
     <p><button id="logout" class="text-action">${t('logout')}</button></p>
     <h3>${t('history')}</h3><div id="historyList"></div>`;
   member.querySelector('#logout').onclick = signOut;
   member.querySelector('#editShipping').onclick = () => showForm('editShipping', user, shipping);
   member.querySelector('#historyList').innerHTML = orders.map(order => `<a class="history-row" href="/success.html?id=${order.id}">
-    <strong>${order.no} · ${baht(order.total)}</strong><span>${esc(order.created_at)} · ${esc(t(order.status))}</span>
-    ${order.tracking ? `<span>${t('trackingNo')} ${esc([order.carrier,order.tracking].filter(Boolean).join(' · '))}</span>` : ''}</a>`).join('') || t('emptyHistory');
+    <strong>${order.no} · ${baht(order.total)}</strong><span>${esc(displayDate(order.created_at))} · ${esc(t(order.status))}</span>
+    ${order.tracking ? `<span>${t('trackingNo')} ${esc([carrierName(order.carrier),order.tracking].filter(Boolean).join(' · '))}</span>` : ''}</a>`).join('') || t('emptyHistory');
 }
 currentUser.then(showMember).catch(error => { member.textContent = errorText(error); });
 </script></body></html>

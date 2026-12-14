@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ตะกร้า — VLONE</title><link rel="stylesheet" href="/style.css"></head>
+<title data-title="yourCart">ตะกร้า — VLONE</title><link rel="stylesheet" href="/style.css"></head>
 <body>
 <main class="wrap">
   <h2 class="title" data-i18n="yourCart" style="margin-bottom:24px"></h2>
@@ -47,7 +47,7 @@ function render() {
   const total = c.reduce((s, x) => s + x.price * x.qty, 0);
   shownTotal = total;
   box.innerHTML = `<table><tr><th></th><th>${t('product')}</th><th>${t('size')}</th><th>${t('qty')}</th><th>${t('price')}</th><th></th></tr>
-    ${c.map((x, i) => `<tr><td><img src="/img/${x.id}.svg" width="70"></td><td>${esc(x.name)}</td><td>${esc(x.size)}</td>
+    ${c.map((x, i) => `<tr><td><img src="/img/${x.id}.svg" width="70"></td><td>${esc(productName(x.name))}</td><td>${esc(sizeName(x.size))}</td>
       <td><div class="qty"><button data-i="${i}" data-d="-1">−</button><span>${x.qty}</span><button data-i="${i}" data-d="1">+</button></div></td>
       <td>${baht(x.price * x.qty)}</td><td><button data-i="${i}" data-d="x" style="border:0;background:none;color:inherit;cursor:pointer">✕</button></td></tr>`).join('')}
     </table>

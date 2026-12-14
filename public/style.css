@@ -481,3 +481,14 @@ footer.ft::after { /* เกรนสเปรย์ */ content: ''; position: a
 
 .sizes button:disabled { cursor: not-allowed; text-decoration: line-through; color: var(--muted); }
 .gallery img, .card .ph img { object-fit: contain; }
+
+/* The native file button uses the browser language. Keep it accessible via its label. */
+label .native-picker { position:absolute; width:1px; height:1px; padding:0; margin:0; clip-path:inset(50%); overflow:hidden; }
+.file-choice { display:block; border:1px solid currentColor; border-radius:6px; padding:10px 12px; margin-top:6px; cursor:pointer; overflow-wrap:anywhere; }
+label:has(.native-picker:focus-visible) .file-choice { outline:2px solid #ed6900; outline-offset:2px; }
+
+html:lang(th) .hero h1 { font-family:'Prompt',sans-serif; font-weight:600; font-size:clamp(30px,7.8vw,122px); line-height:1.32; letter-spacing:0; }
+html:lang(th) .hero h1 .ln > span { white-space:nowrap; }
+html:lang(th) .hero h1 .ln { padding-top:.08em; }
+html:lang(th) .hero h1 em { color:var(--accent); }
+html:lang(th) .manifest p { line-height:1.4; letter-spacing:0; }

@@ -1,6 +1,6 @@
 import { db } from './db.js';
 import { catalog, fail } from './inventory.js';
-import { shippingData } from './shipping.js';
+import { shippingData, englishOrderAddress } from './shipping.js';
 
 const sold = "status IN ('paid','shipped','delivered')";
 const low = `(CASE WHEN EXISTS(SELECT 1 FROM variants WHERE product=p.id)
@@ -54,6 +54,7 @@ export function orderList(query, orderQuery, all=false) {
   for (const row of result.rows) {
     row.no='VL'+String(row.id).padStart(5,'0');
     row.items=items.all(row.id);
+    row.address_en=englishOrderAddress(row.address);
     delete row.stripe_session;
   }
   return result;
@@ -64,6 +65,13 @@ export function csv(res, name, rows) {
   res.type('text/csv; charset=utf-8').attachment(name+'.csv').send('\uFEFF'+rows.map(row=>row.map(quote).join(',')).join('\r\n'));
 }
 
+// Preserve the original export schema for integrations that omit lang.
+const thaiStatuses = {
+  pending:'รอชำระ', awaiting_transfer:'รอโอนและส่งสลิป', pending_review:'รอร้านตรวจสอบยอดโอน',
+  paid:'ชำระแล้ว', shipped:'จัดส่งแล้ว', delivered:'ได้รับสินค้าแล้ว', cancelled:'ยกเลิก', expired:'หมดอายุ'
+};
+const thaiCategories = {tee:'เสื้อยืด',hoodie:'ฮู้ดดี้',bottom:'กางเกง',accessory:'เครื่องประดับ'};
+
 export function operations(app,auth,orderQuery) {
   app.get('/api/admin/customers',auth,(req,res)=>{
     const sql = buyerQuery+" AND (u.name||' '||u.email||' '||coalesce(s.phone,'')) LIKE ? ESCAPE '!'";
@@ -73,7 +81,10 @@ export function operations(app,auth,orderQuery) {
     const buyer = db.prepare(buyerQuery+' AND u.id=?').get(req.params.id);
     if (!buyer) fail('notFound',404);
     const shipping = db.prepare('SELECT * FROM shipping_profiles WHERE user_id=?').get(buyer.id);
-    buyer.address = shipping ? shippingData(shipping).address : '';
+    if (shipping) {
+      const {address,address_en}=shippingData(shipping);
+      Object.assign(buyer,{address,address_en});
+    } else buyer.address='';
     res.json(buyer);
   });
   app.get('/api/admin/products',auth,(req,res)=>{
@@ -95,9 +106,13 @@ export function operations(app,auth,orderQuery) {
   });
   app.get('/api/admin/orders.csv',auth,(req,res)=>{
     const rows=orderList(req.query,orderQuery,true).rows;
+    const th=req.query.lang==='th';
+    const en=req.query.lang==='en';
+    const status=code=>th ? thaiStatuses[code] || code : en ? code.replaceAll('_',' ') : code;
     csv(res,'vlone-orders',[
+      th ? ['เลขคำสั่งซื้อ','วันที่','สถานะ','ชื่อ','อีเมล','โทรศัพท์','ที่อยู่','สินค้า','ยอดรวม (บาท)','ขนส่ง','เลขพัสดุ'] :
       ['order','date','status','name','email','phone','address','items','total_thb','carrier','tracking'],
-      ...rows.map(o=>[o.no,o.created_at,o.status,o.name,o.email,o.phone,o.address,
+      ...rows.map(o=>[o.no,o.created_at,status(o.status),o.name,o.email,o.phone,en ? o.address_en : o.address,
         o.items.map(i=>i.name+' ('+i.size+') x'+i.qty).join('; '),o.total,o.carrier,o.tracking])
     ]);
   });
@@ -118,10 +133,11 @@ export function operations(app,auth,orderQuery) {
       FROM order_items i JOIN orders o ON o.id=i.order_id ${where} GROUP BY label ORDER BY units DESC,label`).all(...args);
     const products=group("i.name||' #'||i.product_id");
     const categories=group("COALESCE(i.category,'—')");
+    const th=req.query.lang==='th';
     if (req.path.endsWith('.csv')) return csv(res,'vlone-report',[
-      ['day','orders','revenue_thb'],...days.map(d=>[d.day,d.orders,d.revenue]),
-      ['new_customers',customers],['product','units','revenue_thb'],...products.map(p=>[p.label,p.units,p.revenue]),
-      ['category','units','revenue_thb'],...categories.map(p=>[p.label,p.units,p.revenue])
+      th ? ['วันที่','คำสั่งซื้อ','ยอดขาย (บาท)'] : ['day','orders','revenue_thb'],...days.map(d=>[d.day,d.orders,d.revenue]),
+      [th ? 'สมาชิกใหม่' : 'new_customers',customers],th ? ['สินค้า','จำนวน','ยอดขาย (บาท)'] : ['product','units','revenue_thb'],...products.map(p=>[p.label,p.units,p.revenue]),
+      th ? ['หมวดหมู่','จำนวน','ยอดขาย (บาท)'] : ['category','units','revenue_thb'],...categories.map(p=>[th ? thaiCategories[p.label] || p.label : p.label,p.units,p.revenue])
     ]);
     res.json({days,customers,products,categories});
   });

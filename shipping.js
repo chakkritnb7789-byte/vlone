@@ -36,7 +36,27 @@ export function shippingData(body) {
     data.soi && 'ซอย' + data.soi, data.road && 'ถนน' + data.road,
     (bangkok ? 'แขวง' : 'ตำบล') + subdistrict.th, (bangkok ? 'เขต' : 'อำเภอ') + district.th,
     province.th, data.postalCode].filter(Boolean).join(' ');
-  return { ...data, name: data.firstName + ' ' + data.lastName, address };
+  const address_en = [data.house, data.building, data.village, data.moo && 'Moo ' + data.moo,
+    data.soi && 'Soi ' + data.soi, data.road && data.road + ' Road',
+    subdistrict.en, district.en, province.en, data.postalCode].filter(Boolean).join(', ');
+  return { ...data, name: data.firstName + ' ' + data.lastName, address, address_en };
+}
+
+// Historic orders store a formatted address. Match only the generated geographic suffix.
+const locations = new Map();
+for (const province of areas) {
+  const bkk = province.th === 'กรุงเทพมหานคร';
+  for (const district of province.children) for (const sub of district.children) {
+    locations.set((bkk ? 'แขวง' : 'ตำบล') + sub.th + (bkk ? ' เขต' : ' อำเภอ') + district.th + ' ' + province.th,
+      [sub.en, district.en, province.en].join(', '));
+  }
+}
+export function englishOrderAddress(address) {
+  if (!address) return address;
+  const parts = address.match(/^(.+) ((?:แขวง|ตำบล).+) (\d{5})$/);
+  if (!parts || !locations.has(parts[2])) return address;
+  const prefix = parts[1].replace(' หมู่ ', ' Moo ').replace(' ซอย', ' Soi ').replace(' ถนน', ' Road ');
+  return [prefix, locations.get(parts[2]), parts[3]].join(', ');
 }
 
 export function saveShipping(id, data) {

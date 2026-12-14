@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Track order — VLONE</title><link rel="stylesheet" href="/style.css"></head>
+<title data-title="trackOrder">Track order — VLONE</title><link rel="stylesheet" href="/style.css"></head>
 <body>
 <main class="wrap">
   <h2 class="title" data-i18n="trackOrder"></h2>
@@ -27,9 +27,9 @@ f.onsubmit = async (e) => {
   const o = await r.json();
   const at = steps.indexOf(o.status);
   res.innerHTML = `<p>${t('orderNo')} <b>#${esc(o.no)}</b> · ${t('status')} <span class="badge ${esc(o.status)}">${esc(t(o.status))}</span></p>
-    <p class="sub" style="margin:6px 0 14px">${t('orderedAt')} ${esc(o.created_at)}${o.tracking ? ` · ${t('trackingNo')} <b>${esc([o.carrier,o.tracking].filter(Boolean).join(' · '))}</b>` : ''}</p>
+    <p class="sub" style="margin:6px 0 14px">${t('orderedAt')} ${esc(displayDate(o.created_at))}${o.tracking ? ` · ${t('trackingNo')} <b>${esc([carrierName(o.carrier),o.tracking].filter(Boolean).join(' · '))}</b>` : ''}</p>
     ${at >= 0 ? `<div class="filters" style="margin-bottom:16px">${steps.map((s, i) => `<button type="button" class="${i <= at ? 'on' : ''}" disabled>${esc(t(s))}</button>`).join('')}</div>` : ''}
-    <table>${o.items.map(i => `<tr><td>${esc(i.name)}</td><td>${esc(i.size)}</td><td>x${i.qty}</td><td>${baht(i.price * i.qty)}</td></tr>`).join('')}</table>
+    <table>${o.items.map(i => `<tr><td>${esc(productName(i.name))}</td><td>${esc(sizeName(i.size))}</td><td>×${i.qty}</td><td>${baht(i.price * i.qty)}</td></tr>`).join('')}</table>
     <div class="sum"><div class="total">${t('total')} ${baht(o.total)}</div></div>`;
 };
 </script>

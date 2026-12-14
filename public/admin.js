@@ -4,7 +4,7 @@ const main = $('#main');
 const drawer = $('#drawer');
 const tr = (th,en) => LANG === 'th' ? th : en;
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const money = value => '฿'+Number(value).toLocaleString('en-US');
+const money = formatBaht;
 const labels = {
   dashboard:tr('ภาพรวมร้านค้า','Dashboard'),orders:tr('คำสั่งซื้อ','Orders'),payments:tr('ตรวจสลิป','Payments'),
   shipping:tr('การจัดส่ง','Shipping'),products:tr('สินค้า','Products'),inventory:tr('คลังสินค้า','Inventory'),
@@ -106,13 +106,14 @@ function navigation() {
   $('#bell').classList.toggle('dot',Object.values(counts).some(Boolean));
 }
 function shell() {
+  applyI18n();
   $('#shell').hidden=false;
   $('#bottom').innerHTML=`<a href="/">${icon('shop')}${tr('หน้าร้าน','Storefront')}</a><button id="out">${icon('logout')}${t('logout')}</button>`;
   $('#top').innerHTML=`${square('hamburger','menu',tr('เมนู','Menu'))}
     <form id="quick"><button aria-label="${t('search')}">${icon('search')}</button>
     <input type="search" name="q" placeholder="${tr('ค้นหาออเดอร์ ชื่อ เบอร์โทร…','Find orders, names, phones…')}" aria-label="${t('search')}"></form>
     <button id="lang">${LANG==='th'?'EN':'TH'}</button>${square('theme','theme',t('theme'))}
-    ${square('bell','bell',tr('งานที่รอจัดการ','Tasks'))}<a href="#account" class="button">${icon('account')}${esc(admin.name)}</a>`;
+    ${square('bell','bell',tr('งานที่รอจัดการ','Tasks'))}<a href="#account" class="button">${icon('account')}${esc(t('admin'))}</a>`;
   $('#quick').onsubmit=e=>{e.preventDefault();go('orders',new URLSearchParams(new FormData(e.target)));};
   $('#hamburger').onclick=()=>sidebar(true);
   $('#shade').onclick=()=>sidebar(false);
@@ -139,7 +140,7 @@ function dates(params,required=false) {
   return ['from','to'].map((key,i)=>input(i?tr('ถึง','To'):tr('ตั้งแต่','From'),key,params.get(key),
     'type="date" '+(required?'required':''))).join('');
 }
-const download = (resource,params) => `<a class="button" download href="/api/admin/${resource}.csv?${esc(params)}">↓ CSV</a>`;
+const download = (resource,params) => `<a class="button" download href="/api/admin/${resource}.csv?lang=${LANG}&amp;${esc(params)}">↓ ${tr('ส่งออก','Export')} CSV</a>`;
 const apply = `<button class="primary">${tr('แสดงผล','Apply')}</button>`;
 function filters(event) {
   event.preventDefault();
@@ -149,7 +150,7 @@ function filters(event) {
 }
 function orderTable(list) {
   return table([t('orderNo'),tr('ลูกค้า','Customer'),t('status'),t('total')],list.map(o=>[
-    `<button class="link" data-order="${o.id}">${o.no}</button><small>${esc(o.created_at)}</small>`,
+    `<button class="link" data-order="${o.id}">${o.no}</button><small>${esc(displayDate(o.created_at))}</small>`,
     esc(o.name || '—')+`<small>${esc(o.phone)}</small>`,badge(o.status),money(o.total)
   ]));
 }
@@ -175,7 +176,7 @@ function reportView(report,params,recent) {
     const label=new Date(start+i*step*86400000).toISOString().slice(0,10)+' · '+money(n);
     return `<i title="${label}" aria-label="${label}" style="height:${n/max*100}%"></i>`;
   }).join('')}</div><div class="row muted">${params.get('from')} <span>${tr('สูงสุด','Peak')} ${money(max)}</span> ${params.get('to')}</div>` : empty;
-  const ranking=(list,title)=>panel(title,table([t('product'),t('qty'),t('total')],list.map(row=>[esc(row.label),row.units,money(row.revenue)])));
+  const ranking=(list,title)=>panel(title,table([t('product'),t('qty'),t('total')],list.map(row=>[esc(productName(row.label)),row.units,money(row.revenue)])));
   const best=ranking(recent?products.slice(0,5):products,tr('สินค้าขายดี','Best sellers'));
   const graph=panel(tr('ยอดขายตามวันที่สั่งซื้อ','Sales by order date'),chart,`<small>${step} ${tr('วันต่อแท่ง','days per bar')}</small>`);
   return heading(`<form class="actions" id="filters">${dates(params,true)}${apply}${download('reports',params)}</form>`)+
@@ -198,8 +199,8 @@ function listView(result,params) {
       select('filter',{'':all,low:t('lowStock'),out:t('soldOut'),active:tr('เปิดขาย','Active'),hidden:tr('ซ่อน','Hidden')},query.get('filter'),t('status'));
     if (section==='products') action=`<button class="primary" id="addProduct">＋ ${tr('เพิ่มสินค้า','Add product')}</button>`;
     content=table([t('product'),t('price'),tr('พร้อมขาย','Available'),t('status'),tr('จัดการ','Manage')],rows.map(p=>[
-      `<div class="actions"><img src="/img/${p.id}.svg" alt=""><div><strong>${esc(p.name)}</strong><small>#${p.id} · ${catName(p.category)}</small></div></div>`,
-      money(p.price),`<strong>${p.stock}</strong><small>${p.variants.length?p.variants.map(v=>esc(v.size)+' × '+v.stock).join(' · '):tr('รวมทุกไซซ์','Shared')}</small>`,
+      `<div class="actions"><img src="/img/${p.id}.svg" alt=""><div><strong>${esc(productName(p.name))}</strong><small>#${p.id} · ${catName(p.category)}</small></div></div>`,
+      money(p.price),`<strong>${p.stock}</strong><small>${p.variants.length?p.variants.map(v=>esc(sizeName(v.size))+' × '+v.stock).join(' · '):tr('รวมทุกไซซ์','Shared')}</small>`,
       `<span class="pill ${!p.active?'':p.low?'warn':'good'}">${!p.active?tr('ซ่อน','Hidden'):!p.stock?t('soldOut'):p.low?t('lowStock'):t('inStock')}</span>`,
       `<button data-product="${p.id}">${section==='inventory'?tr('ปรับสต็อก','Adjust'):tr('แก้ไข','Edit')}</button>`
     ]));
@@ -227,18 +228,18 @@ function listView(result,params) {
 }
 function orderPanel(o) {
   const path='admin/orders/'+o.id;
-  const address=[o.name,o.phone,o.address].filter(Boolean).join('\n');
+  const address=[o.name,o.phone,addressText(o)].filter(Boolean).join('\n');
   const reviewing=o.status==='pending_review';
   const paid=['paid','shipped','delivered'].includes(o.status);
   const receipt=o.has_slip ? `<a href="/api/${path}/slip" target="_blank" rel="noopener">
     <img class="slip" src="/api/${path}/slip" alt="${tr('สลิปโอนเงิน','Receipt')}"><span class="link">${tr('ขยายสลิป','Open full receipt')} ↗</span></a>` : '';
   const carriers=['Thailand Post','Flash Express','J&T Express','KEX','DHL','SPX Express','Other'];
   const nextStatus={paid:'shipped',shipped:'delivered'}[o.status];
-  openPanel(o.no,`<div class="row">${badge(o.status)}<small>${esc(o.created_at)}</small></div>
-    <div class="box"><strong>${esc(o.name)}</strong><span>${esc(o.phone)} · ${esc(o.email)}</span><p>${esc(o.address)}</p>
+  openPanel(o.no,`<div class="row">${badge(o.status)}<small>${esc(displayDate(o.created_at))}</small></div>
+    <div class="box"><strong>${esc(o.name)}</strong><span>${esc(o.phone)} · ${esc(o.email)}</span><p>${esc(addressText(o))}</p>
     <div class="actions"><button id="copy">${tr('คัดลอกที่อยู่','Copy address')}</button>
     <button id="printLabel">${tr('พิมพ์ใบจัดส่ง','Print label')}</button></div></div>
-    ${table([t('product'),t('size'),t('qty'),t('total')],o.items.map(i=>[esc(i.name),esc(i.size),i.qty,money(i.qty*i.price)]))}
+    ${table([t('product'),t('size'),t('qty'),t('total')],o.items.map(i=>[esc(productName(i.name)),esc(sizeName(i.size)),i.qty,money(i.qty*i.price)]))}
     <div class="row">${t('total')}<h2>${money(o.total)}</h2></div>
     ${o.review_note?`<p>${esc(o.review_note)}</p>`:''}${receipt}
     ${o.bank_reference?`<p>${tr('เลขอ้างอิง','Reference')} ${esc(o.bank_reference)}</p>`:''}
@@ -248,7 +249,7 @@ function orderPanel(o) {
     <div class="actions">${reviewing?`<button value="resubmit">${tr('ขอสลิปใหม่','Request another receipt')}</button>`:''}
     <button class="danger" value="cancel">${tr('ยกเลิกออเดอร์','Cancel order')}</button></div></form>`:''}
     ${paid?`<form class="stack" id="shipment">
-      ${select('carrier',{'':tr('เลือกขนส่ง','Choose carrier'),...Object.fromEntries(carriers.map(k=>[k,k]))},o.carrier,tr('ขนส่ง','Carrier'))}
+      ${select('carrier',{'':tr('เลือกขนส่ง','Choose carrier'),...Object.fromEntries(carriers.map(k=>[k,carrierName(k)]))},o.carrier,tr('ขนส่ง','Carrier'))}
       ${input(t('trackingNo'),'tracking',o.tracking,'maxlength="80" required')}
       <div class="actions">${nextStatus?`<button class="primary" value="${nextStatus}">${tr('ยืนยัน','Mark as')} ${t(nextStatus)}</button>`:''}
       <button value="${o.status}">${save}</button></div></form><button class="danger" id="cancelPaid">${tr('ยกเลิกและคืนสต็อก','Cancel and restock')}</button>`:''}`);
@@ -258,7 +259,7 @@ function orderPanel(o) {
     catch { prompt(tr('ที่อยู่','Address'),address); }
   };
   $('#printLabel').onclick=()=>{
-    $('#print').textContent=['VLONE   '+o.no,address,o.carrier+' '+o.tracking,...o.items.map(i=>i.name+' / '+i.size+' × '+i.qty)].join('\n');
+    $('#print').textContent=['VLONE   '+o.no,address,carrierName(o.carrier)+' '+o.tracking,...o.items.map(i=>productName(i.name)+' / '+sizeName(i.size)+' × '+i.qty)].join('\n');
     window.print();
   };
   const cancelText=tr('ยกเลิกและคืนสต็อกใช่ไหม? หากรับเงินแล้ว ให้คืนเงินผ่านธนาคารแยกต่างหาก','Cancel and restock? Refund any payment separately through the bank.');
@@ -282,7 +283,7 @@ function orderPanel(o) {
   };
 }
 function customerPanel(c) {
-  openPanel(esc(c.name),`<p>${esc(c.email)}</p><p>${esc(c.phone)}</p><p>${esc(c.address||'—')}</p>
+  openPanel(esc(c.name),`<p>${esc(c.email)}</p><p>${esc(c.phone)}</p><p>${esc(addressText(c)||'—')}</p>
     <strong>${tr('ยอดซื้อสะสม','Total spent')} ${money(c.spent)}</strong>
     <a class="button primary" href="#orders?customer=${c.id}">${tr('ดูประวัติคำสั่งซื้อ','View orders')} (${c.purchases})</a>`);
 }
@@ -290,20 +291,20 @@ function stockPanel(p) {
   const split=p.variants.length>0;
   const names=p.sizes.split(',');
   const reasons={opening:tr('ยอดเริ่มต้น','Opening'),allocation:tr('แบ่งไซซ์','Allocation'),reserve:tr('จอง','Reserve'),release:tr('คืนสต็อก','Restock')};
-  openPanel(esc(p.name),`<strong>${t('inStock')} · ${p.stock}</strong>
+  openPanel(esc(productName(p.name)),`<strong>${t('inStock')} · ${p.stock}</strong>
     <form id="adjust" class="stack box">
-    ${split?select('size',Object.fromEntries(p.variants.map(v=>[v.size,v.size+' · '+v.stock])),null,t('size')):''}
+    ${split?select('size',Object.fromEntries(p.variants.map(v=>[v.size,sizeName(v.size)+' · '+v.stock])),null,t('size')):''}
     ${input(tr('จำนวนที่ปรับ เช่น 5 หรือ -2','Adjustment, e.g. 5 or -2'),'delta','','type="number" min="-100000" max="100000" required')}
     ${input(tr('เหตุผล','Reason'),'reason','','maxlength="200" required')}<button class="primary">${save}</button></form>
     ${!split?`<form class="stack box" id="allocate"><h3>${tr('แบ่งสต็อกตามไซซ์','Allocate by size')}</h3>
       <small>${tr('ยอดรวมต้องเท่ากับ','Total must equal')} ${p.stock}</small>
-      <div class="pair">${names.map((v,i)=>input(esc(v),'v'+i,0,'type="number" min="0" required')).join('')}</div>
+      <div class="pair">${names.map((v,i)=>input(esc(sizeName(v)),'v'+i,0,'type="number" min="0" required')).join('')}</div>
       <button>${tr('ยืนยันการแบ่งไซซ์','Confirm allocation')}</button></form>`:''}
     <h3>${tr('ประวัติ 100 รายการล่าสุด','Last 100 movements')}</h3>
     ${table([tr('วันเวลา','Time'),t('size'),tr('เหตุผล','Reason'),t('qty')],p.history.map(row=>{
       const [code,id]=row.reason.split(':');
       const reason=Object.hasOwn(reasons,code)?reasons[code]+(id?' #'+id:''):row.reason;
-      return [esc(row.created),esc(row.size||'—'),esc(reason),row.delta];
+      return [esc(displayDate(row.created)),esc(sizeName(row.size)||'—'),esc(reason),row.delta];
     }))}`);
   $('#adjust').onsubmit=e=>{
     e.preventDefault();
@@ -324,12 +325,12 @@ function productPanel(p={}) {
   openPanel(title,`<form id="productForm" class="stack">
     ${input(t('product'),'name',p.name,'required maxlength="80"')}
     <div class="pair">${select('category',categories,p.category,t('category'))}
-      ${input(t('price')+' (฿)','price',p.price,'type="number" min="1" max="1000000" required')}</div>
+      ${input(t('price')+tr(' (บาท)',' (THB)'),'price',p.price,'type="number" min="1" max="1000000" required')}</div>
     <div class="pair">${input(t('size'),'sizes',p.sizes||'S,M,L,XL','required')}
       ${input(tr('สต็อกพร้อมขาย','Available stock'),'stock',p.stock??0,'type="number" min="0" max="100000" required '+(p.id?'readonly':''))}</div>
     ${p.id?`<button type="button" id="stockLink">${tr('ปรับสต็อก / แบ่งไซซ์','Adjust or allocate stock')}</button>`:''}
-    <label>${t('description')} (TH)<textarea name="description" maxlength="500">${esc(p.description)}</textarea></label>
-    <label>${t('description')} (EN)<textarea name="description_en" maxlength="500">${esc(p.description_en)}</textarea></label>
+    <label>${t('description')} (${tr('ภาษาไทย','Thai')})<textarea name="description" maxlength="500">${esc(p.description)}</textarea></label>
+    <label>${t('description')} (${tr('ภาษาอังกฤษ','English')})<textarea name="description_en" maxlength="500">${esc(p.description_en)}</textarea></label>
     <div class="pair">${input(tr('สีหลัก','Color'),'color',p.color||'#111111','type="color"')}
       ${input(tr('สีลาย','Accent'),'accent',p.accent||'#ff6a00','type="color"')}</div>
     <label>${tr('รูปสินค้า','Photos')}<small>${errors.badPhoto}</small>
@@ -357,6 +358,7 @@ function productPanel(p={}) {
     if (control.dataset.step) images.splice(index+Number(control.dataset.step),0,image);
     showPhotos();
   };
+  const resetPicker=localizePicker($('#photos'));
   $('#photos').onchange=async e=>{
     const picker=e.target;
     const files=[...picker.files];
@@ -375,7 +377,7 @@ function productPanel(p={}) {
       images.push(...encoded);
       showPhotos();
     } catch(error){ warning.textContent=message(error); }
-    finally { picker.value=''; picker.disabled=button.disabled=false; }
+    finally { picker.value=''; resetPicker(); picker.disabled=button.disabled=false; }
   };
   form.onsubmit=e=>{
     e.preventDefault();
@@ -386,7 +388,7 @@ function productPanel(p={}) {
   };
 }
 function accountView() {
-  return heading()+panel(esc(admin.name),`<form class="stack pad" id="passwordForm" style="max-width:540px">
+  return heading()+panel(esc(t('admin')),`<form class="stack pad" id="passwordForm" style="max-width:540px">
     <p>${esc(admin.email)}</p><h3>${tr('เปลี่ยนรหัสผ่าน','Change password')}</h3>
     ${input(tr('รหัสผ่านปัจจุบัน','Current password'),'current','','type="password" required autocomplete="current-password"')}
     ${input(tr('รหัสผ่านใหม่อย่างน้อย 8 ตัว','New password, at least 8 characters'),'password','','type="password" minlength="8" maxlength="256" required autocomplete="new-password"')}
