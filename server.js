@@ -12,7 +12,8 @@ const PORT = process.env.PORT || 3000;
 const BASE_URL = `http://localhost:${PORT}`;
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : false);
+const proxy = process.env.TRUST_PROXY;
+app.set('trust proxy', proxy === '1' ? 1 : !proxy || proxy === '0' ? false : proxy);
 app.use((req, res, next) => {
   res.set({
     'X-Content-Type-Options': 'nosniff',

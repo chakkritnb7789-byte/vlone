@@ -6,7 +6,7 @@ import sharp from 'sharp';
 
 const password = 'admin-test-only';
 const email = 'admin@example.com';
-Object.assign(process.env,{DB_PATH:':memory:',NODE_ENV:'test',ADMIN_EMAIL:email,ADMIN_PASSWORD:password});
+Object.assign(process.env,{DB_PATH:':memory:',NODE_ENV:'test',TRUST_PROXY:'loopback',ADMIN_EMAIL:email,ADMIN_PASSWORD:password});
 const { app } = await import('../server.js');
 const { db } = await import('../db.js');
 const server = app.listen(0,'127.0.0.1');
@@ -84,6 +84,15 @@ test('catalog photos, size reservations, stale writes, payment totals and restoc
   assert.ok(restocked.history.some(h=>h.reason==='delivery'));
   await json(path,{revision:restocked.revision},'DELETE');
   assert.equal((await json(path)).active,0);
+});
+
+test('same-host tunnel accepts HTTPS origin and rejects unrelated origins',async()=>{
+  const headers={'x-forwarded-proto':'https',origin:origin.replace('http:', 'https:')};
+  const response=await request('auth/login',{email,password},'POST',headers);
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('set-cookie'),/; Secure/);
+  const bad=await request('auth/logout',{},'POST',{...headers,origin:'https://other.example'});
+  assert.equal(bad.status,403);
 });
 
 test('password change invalidates other sessions',async()=>{

@@ -31,3 +31,27 @@
 
 สมาชิกบันทึกที่อยู่หลักหนึ่งแห่งในหน้าบัญชี เมื่อแก้ผู้รับที่หน้าสั่งซื้อ ระบบจะใช้ข้อมูลนั้นเฉพาะออเดอร์ปัจจุบัน
 ข้อมูลพื้นที่ไทยใน `thai-areas.json` มาจาก [Thai Province Data](https://github.com/kongvut/thai-province-data) ภายใต้สัญญาอนุญาต MIT ตามไฟล์ `thai-areas.LICENSE` ระบบเสนอรหัสไปรษณีย์ตามตำบลและเปิดให้แก้ไขตามพื้นที่นำจ่าย
+
+## ติดตั้งด้วย root บน Debian 13 Standard
+
+รองรับ amd64 และ arm64 ที่ใช้ systemd รันคำสั่งต่อไปนี้จากบัญชี root
+
+```bash
+apt-get update
+apt-get install -y ca-certificates curl
+curl -fsSL https://raw.githubusercontent.com/chakkritnb7789-byte/vlone/main/install.sh -o install.sh
+bash install.sh
+```
+
+สคริปต์ดึงโค้ด main จาก GitHub ติดตั้ง Node.js 24 แยกไว้ใน /opt/vlone และเริ่มบริการ vlone ด้วยผู้ใช้ระบบสิทธิ์จำกัด เปิดอัตโนมัติหลังรีบูต ตรวจสถานะด้วยคำสั่งเหล่านี้
+
+```bash
+systemctl status vlone --no-pager
+curl -fsS http://127.0.0.1:3000/api/health
+journalctl -u vlone -n 50 --no-pager
+```
+
+- เปิด /account.html เพื่อลงชื่อเข้าใช้ ดูบัญชีเริ่มต้นด้วย `grep '^ADMIN_' /etc/vlone/vlone.env` เฉพาะในเทอร์มินัลส่วนตัว แล้วเปลี่ยนรหัสผ่านในหลังบ้านทันที การแก้รหัสในไฟล์ไม่เปลี่ยนรหัสในฐานข้อมูล
+- ถ้า cloudflared อยู่เครื่องเดียวกัน ให้ตั้ง Service URL เป็น `http://127.0.0.1:3000` หากอยู่อีกเครื่อง ให้รันครั้งแรกด้วย `TUNNEL_IP=192.168.100.10 bash install.sh` โดยเปลี่ยนเป็น IP ต้นทางของเครื่องที่รัน cloudflared และตั้ง Service URL เป็น IP ของ Debian ที่พอร์ต 3000 จำกัดการเข้าถึงพอร์ตนี้ให้เฉพาะเครื่องที่จำเป็น
+- หลังติดตั้ง หากต้องการเปลี่ยน IP ของพร็อกซี ให้แก้ TRUST_PROXY ใน /etc/vlone/vlone.env แล้วรัน `systemctl restart vlone` ค่า loopback ใช้กับตัวเชื่อมต่อในเครื่องเดียวกัน
+- การติดตั้งครั้งแรกสร้างฐานข้อมูลใหม่ที่ /var/lib/vlone/vlone.db ไม่มีการคัดลอกข้อมูลจากเครื่องพัฒนา หากต้องการอัปเดตให้ดาวน์โหลดสคริปต์ล่าสุดและรันซ้ำ ระบบเก็บไฟล์ตั้งค่าเดิม สำรองฐานข้อมูลไว้ใน /var/backups/vlone และเก็บรุ่นก่อนหน้าใน /opt/vlone/releases ตรวจพื้นที่ว่างเป็นระยะ การย้อนรุ่นโค้ดจะไม่กู้ฐานข้อมูลทับข้อมูลใหม่
